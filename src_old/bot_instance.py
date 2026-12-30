@@ -6,7 +6,7 @@ from telebot import TeleBot, types
 from telebot.storage import StateMemoryStorage
 from requests.adapters import HTTPAdapter
 import requests
-import telebot.apihelper as apihelper
+# import telebot.apihelper as apihelper
 import threading
 import time
 import logging
@@ -24,9 +24,9 @@ adapter = HTTPAdapter(pool_connections=1, pool_maxsize=1)
 session = requests.Session()
 session.mount('https://', adapter)
 
-apihelper.SESSION_TIME_TO_LIVE = 5 * 60
-apihelper.READ_TIMEOUT = 5      # 5s invece di 25s
-apihelper.CONNECT_TIMEOUT = 3   # 3s per il connect
+# apihelper.SESSION_TIME_TO_LIVE =  60
+# apihelper.READ_TIMEOUT = 5      # 5s invece di 25s
+# apihelper.CONNECT_TIMEOUT = 3   # 3s per il connect
 
 state_storage = StateMemoryStorage()
 
