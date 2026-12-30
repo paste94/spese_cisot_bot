@@ -97,7 +97,8 @@ def test_unauthorized_user(chat, sheets):
     assert all("Non sei autorizzato" in r for r in chat.replies)
 
 
-def test_old_buttons_are_harmless(chat, sheets):
-    chat.press("si_split")
+@pytest.mark.parametrize("data", ["si_split", "sheet:new"])
+def test_old_buttons_are_harmless(chat, sheets, data):
+    chat.press(data)
     assert sheets.saved == []
     assert chat.calls[-1][0] == "answerCallbackQuery"

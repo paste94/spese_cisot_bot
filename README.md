@@ -13,16 +13,21 @@ Scrivi al bot `<prezzo> <descrizione> [diviso]`:
 
 Al posto di `diviso` funzionano anche `divisa`, `div`, `condiviso`, `condivisa`, `split`, `splittato` e `splittata`, sempre in fondo al messaggio.
 
-Comandi: `/help`, `/about` e `/settings` (cambia o aggiunge il foglio personale).
+Comandi: `/help` e `/about`.
 
 ## Come deve essere fatto il foglio
 
-Serve una scheda per ogni mese: `Gen`, `Feb`, `Mar`, `Apr`, `Mag`, `Giu`, `Lug`, `Ago`, `Set`, `Ott`, `Nov`, `Dic`. Il bot scrive nella prima riga con la colonna A vuota:
+Serve una scheda per ogni mese: `Gen`, `Feb`, `Mar`, `Apr`, `Mag`, `Giu`, `Lug`, `Ago`, `Set`, `Ott`, `Nov`, `Dic`. Il bot trova le colonne dal titolo, quindi l'ordine è libero:
 
-| Foglio | A | B | Prezzo |
-| --- | --- | --- | --- |
-| Personale | descrizione | giorno | colonna C |
-| Condiviso | descrizione | giorno | colonna E |
+| Titolo | Contenuto |
+| --- | --- |
+| `Nome` | descrizione |
+| `Data` | giorno del mese |
+| `Speso` | prezzo |
+
+- I tre titoli stanno sulla stessa riga, entro le prime 10, senza colonne con il titolo vuoto in mezzo. Maiuscole e spazi attorno non contano.
+- Altre tabelle affiancate, come quella dei guadagni, vanno separate da una colonna vuota.
+- La spesa va nella prima riga sotto i titoli in cui queste tre celle sono vuote.
 
 Il foglio va condiviso in modifica con l'indirizzo `client_email` che trovi in `g-sheet-credentials.json`.
 
@@ -44,11 +49,10 @@ In `users/users.json` ogni utente ha:
 | Campo | Significato |
 | --- | --- |
 | `USERNAME` | Username Telegram senza `@`, maiuscole comprese |
-| `GSHEET_URL` | Foglio personale in uso |
-| `GSHEET_OLD` | Altri fogli personali, selezionabili da `/settings` |
-| `SHARED_URL` | Foglio condiviso, modificabile solo da questo file |
+| `GSHEET_URL` | Link del foglio personale |
+| `SHARED_URL` | Link del foglio condiviso |
 
-Le modifiche a questo file valgono subito, senza riavviare il bot.
+Per cambiare foglio modifica i link in questo file: valgono subito, senza riavviare il bot.
 
 Il bot si prova in locale con `venv/bin/python src/main.py`, ma prima va fermato sul Raspberry: Telegram accetta una sola istanza per token.
 
@@ -96,8 +100,10 @@ Le spese in attesa di risposta sono solo in memoria: un riavvio in quei 30 secon
 | `Error code: 409` nei log | Un'altra istanza usa lo stesso token |
 | `Error code: 502` o timeout nei log | Problema di rete o di Telegram: il bot riprova da solo |
 | "Non sei autorizzato" | `USERNAME` in `users/users.json` |
+| "users.json non è valido" | Virgole, virgolette e parentesi vicino alla riga indicata |
 | "Accesso negato al foglio" | Condividi il foglio con l'indirizzo indicato nel messaggio |
 | "Nel foglio manca la scheda" | Crea la scheda del mese |
+| "Non trovo le colonne" | Titoli `Nome`, `Data` e `Speso` nella scheda del mese |
 
 ## Sviluppo
 

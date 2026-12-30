@@ -9,7 +9,7 @@ from telebot import TeleBot
 from telebot.types import BotCommand
 
 from config import CREDENTIALS_FILE, ENV_FILE, SPLIT_TIMEOUT_SECONDS, USERS_FILE
-from handlers import commands, expenses, settings
+from handlers import commands, expenses
 from handlers.common import best_effort
 from logging_setup import setup_logging
 from sheets import Sheets
@@ -22,7 +22,6 @@ def build_bot(token, store, sheets, timeout=SPLIT_TIMEOUT_SECONDS, **options) ->
     """Crea il bot. telebot usa il primo handler che corrisponde: l'ordine conta."""
     bot = TeleBot(token, **options)
     commands.register(bot)
-    settings.register(bot, store, sheets)
     expenses.register(bot, store, sheets, timeout)
 
     @bot.callback_query_handler(func=lambda call: True)
@@ -44,7 +43,6 @@ def main():
     best_effort(bot.set_my_commands, [
         BotCommand("help", "🆘 Guida rapida"),
         BotCommand("about", "👀 Info sul bot"),
-        BotCommand("settings", "⚙️ Impostazioni"),
     ])
     logger.info("Bot avviato")
     bot.infinity_polling(

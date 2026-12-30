@@ -3,7 +3,6 @@
         {
             "USERNAME": "username_telegram_senza_chiocciola",
             "GSHEET_URL": "https://docs.google.com/spreadsheets/d/ID_FOGLIO_PERSONALE/edit",
-            "GSHEET_OLD": [],
             "SHARED_URL": "https://docs.google.com/spreadsheets/d/ID_FOGLIO_CONDIVISO/edit"
         }
     ]

@@ -17,11 +17,10 @@ venv/bin/python -m pytest          # non usa rete, token o fogli veri
 | `src/config.py` | Costanti e percorsi |
 | `src/expense.py` | `Expense` e lettura del messaggio |
 | `src/handlers/expenses.py` | Flusso della spesa, domanda "divisa?", timeout |
-| `src/handlers/settings.py` | `/settings` |
 | `src/handlers/commands.py` | `/help`, `/about` |
 | `src/handlers/common.py` | Autorizzazione ed errori (`guarded`, `best_effort`) |
 | `src/sheets.py` | Unico punto che parla con Google |
-| `src/user_store.py` | Unico punto che legge e scrive `users/users.json` |
+| `src/user_store.py` | Unico punto che legge `users/users.json` (il bot non lo scrive mai) |
 | `src/logging_setup.py` | Log e oscuramento del token |
 | `src/errors.py` | `UserError`: il suo testo viene mostrato in chat |
 | `tests/conftest.py` | Bot vero con rete Telegram simulata |
@@ -34,7 +33,7 @@ venv/bin/python -m pytest          # non usa rete, token o fogli veri
 - **Scrittura sul foglio:** la ricerca della riga libera e la scrittura restano nello stesso lock.
 - **Client Google:** se ne crea uno per operazione, con timeout. Riutilizzarlo causava blocchi sul Raspberry.
 - **Pulsanti:** `call.message.from_user` è il bot; l'utente è `call.from_user`. `callback_data` ha un limite di 64 byte.
-- **Colonne del foglio:** C personale, E condiviso. Cambiarle rompe i fogli in uso.
+- **Colonne del foglio:** si trovano dai titoli `Nome`, `Data` e `Speso`, mai da lettere fisse. `Nome` e `Data` esistono anche nella tabella dei guadagni: i tre titoli vanno presi dallo stesso blocco di colonne contigue.
 - **Errori:** `UserError` per quelli previsti. Gli altri vanno nel log e in chat compare solo il tipo.
 - **Percorsi:** sempre da `config.ROOT`, mai dalla cartella corrente.
 

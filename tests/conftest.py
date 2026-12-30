@@ -15,7 +15,7 @@ def sheet_url(name):
     return f"https://docs.google.com/spreadsheets/d/{name}/edit?gid=1"
 
 
-PERSONAL, SHARED, OLD = (sheet_url(n) for n in ("personal", "shared", "old"))
+PERSONAL, SHARED = (sheet_url(n) for n in ("personal", "shared"))
 
 
 class FakeSheets:
@@ -23,9 +23,6 @@ class FakeSheets:
         self.saved = []
         self.error = None
         self.written = threading.Event()
-
-    def get_title(self, url):
-        return "Titolo " + url.split("/")[5]
 
     def add_expense(self, url, expense):
         self.written.set()
@@ -100,19 +97,12 @@ class Chat:
     def replies(self):
         return [p["text"] for name, p in self.calls if name == "sendMessage"]
 
-    def buttons(self):
-        """callback_data dell'ultima tastiera inviata."""
-        markups = [p["reply_markup"] for _, p in self.calls if p.get("reply_markup")]
-        rows = json.loads(markups[-1])["inline_keyboard"]
-        return [button["callback_data"] for row in rows for button in row]
-
 
 @pytest.fixture
 def store(tmp_path):
     path = tmp_path / "users.json"
     path.write_text(json.dumps({"USER_LIST": [{
-        "USERNAME": "mario", "GSHEET_URL": PERSONAL,
-        "GSHEET_OLD": [OLD], "SHARED_URL": SHARED,
+        "USERNAME": "mario", "GSHEET_URL": PERSONAL, "SHARED_URL": SHARED,
     }]}))
     return UserStore(path)
 
