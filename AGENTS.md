@@ -21,6 +21,7 @@ venv/bin/python -m pytest          # non usa rete, token o fogli veri
 | `src/handlers/common.py` | Autorizzazione ed errori (`guarded`, `best_effort`) |
 | `src/sheets.py` | Unico punto che parla con Google |
 | `src/user_store.py` | Unico punto che legge `users/users.json` (il bot non lo scrive mai) |
+| `src/chat_registry.py` | ID delle chat per le notifiche, in `users/chats.json` (lo scrive il bot) |
 | `src/logging_setup.py` | Log e oscuramento del token |
 | `src/errors.py` | `UserError`: il suo testo viene mostrato in chat |
 | `tests/conftest.py` | Bot vero con rete Telegram simulata |
@@ -30,6 +31,7 @@ venv/bin/python -m pytest          # non usa rete, token o fogli veri
 - **Ordine degli handler:** telebot usa il primo che corrisponde. Quello delle spese accetta qualsiasi testo, quindi resta l'ultimo tra i messaggi.
 - **Spese in attesa:** sono legate al messaggio con la domanda, non all'utente. Chi le toglie da `_pending` è l'unico a salvarle: evita perdite e doppioni.
 - **Prima salvare, poi l'estetica:** le chiamate Telegram accessorie passano da `best_effort`, così un errore non fa perdere la spesa.
+- **Notifiche:** solo per spese condivise e solo dopo un salvataggio confermato. Un invio fallito non deve toccare la spesa né gli altri destinatari.
 - **Scrittura sul foglio:** la ricerca della riga libera e la scrittura restano nello stesso lock.
 - **Client Google:** se ne crea uno per operazione, con timeout. Riutilizzarlo causava blocchi sul Raspberry.
 - **Pulsanti:** `call.message.from_user` è il bot; l'utente è `call.from_user`. `callback_data` ha un limite di 64 byte.
@@ -39,7 +41,7 @@ venv/bin/python -m pytest          # non usa rete, token o fogli veri
 
 ## Limiti di sicurezza
 
-- Non leggere a schermo né committare `.env`, `g-sheet-credentials.json`, `users/users.json` e i log. I vecchi `bot.log*` contengono il token.
+- Non leggere a schermo né committare `.env`, `g-sheet-credentials.json`, `users/users.json`, `users/chats.json` e i log. I vecchi `bot.log*` contengono il token.
 - Non lasciare `urllib3` a livello DEBUG: scrive il token nei log.
 - Non avviare il bot in locale mentre gira in produzione (errore 409).
 - Non scrivere sui fogli veri per fare prove.

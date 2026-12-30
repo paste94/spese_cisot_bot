@@ -2,6 +2,7 @@
 .env
 g-sheet-credentials.json
 users/users.json
+users/chats.json*
 
 # Log (quelli vecchi possono contenere il token)
 log/

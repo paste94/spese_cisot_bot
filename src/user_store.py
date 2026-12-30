@@ -1,10 +1,17 @@
 """Utenti autorizzati e loro fogli, letti da users/users.json."""
 
 import json
+import re
 import threading
 from pathlib import Path
 
 from errors import UserError
+
+
+def _sheet_key(url: str) -> str:
+    """ID del foglio: due link allo stesso foglio possono differire nel resto."""
+    match = re.search(r"/d/([\w-]+)", url)
+    return match.group(1) if match else url
 
 
 class UserStore:
@@ -47,3 +54,11 @@ class UserStore:
 
     def get_shared_url(self, username: str) -> str:
         return self._get_link(username, "SHARED_URL")
+
+    def get_sharing_users(self, username: str) -> list:
+        """Gli altri utenti che usano lo stesso foglio condiviso."""
+        shared = _sheet_key(self.get_shared_url(username))
+        return [
+            name for name, user in self._users.items()
+            if name != username and _sheet_key(user.get("SHARED_URL") or "") == shared
+        ]

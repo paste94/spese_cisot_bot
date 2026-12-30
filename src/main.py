@@ -8,7 +8,8 @@ from dotenv import load_dotenv
 from telebot import TeleBot
 from telebot.types import BotCommand
 
-from config import CREDENTIALS_FILE, ENV_FILE, SPLIT_TIMEOUT_SECONDS, USERS_FILE
+from chat_registry import ChatRegistry
+from config import CHATS_FILE, CREDENTIALS_FILE, ENV_FILE, SPLIT_TIMEOUT_SECONDS, USERS_FILE
 from handlers import commands, expenses
 from handlers.common import best_effort
 from logging_setup import setup_logging
@@ -18,11 +19,21 @@ from user_store import UserStore
 logger = logging.getLogger(__name__)
 
 
-def build_bot(token, store, sheets, timeout=SPLIT_TIMEOUT_SECONDS, **options) -> TeleBot:
+def build_bot(token, store, sheets, chats, timeout=SPLIT_TIMEOUT_SECONDS, **options) -> TeleBot:
     """Crea il bot. telebot usa il primo handler che corrisponde: l'ordine conta."""
     bot = TeleBot(token, **options)
+
+    def remember_chats(messages):
+        """Riceve ogni messaggio, comandi compresi, prima degli handler."""
+        for message in messages:
+            user = message.from_user
+            if message.chat.type == "private" and store.is_authorized(user.username):
+                chats.remember(user.username, message.chat.id)
+
+    bot.set_update_listener(lambda messages: best_effort(remember_chats, messages))
+
     commands.register(bot)
-    expenses.register(bot, store, sheets, timeout)
+    expenses.register(bot, store, sheets, chats, timeout)
 
     @bot.callback_query_handler(func=lambda call: True)
     def expired_button(call):
@@ -39,7 +50,9 @@ def main():
         sys.exit(f"TELEGRAM_BOT_TOKEN mancante in {ENV_FILE}")
     setup_logging(token)
 
-    bot = build_bot(token, UserStore(USERS_FILE), Sheets(CREDENTIALS_FILE))
+    bot = build_bot(
+        token, UserStore(USERS_FILE), Sheets(CREDENTIALS_FILE), ChatRegistry(CHATS_FILE)
+    )
     best_effort(bot.set_my_commands, [
         BotCommand("help", "🆘 Guida rapida"),
         BotCommand("about", "👀 Info sul bot"),

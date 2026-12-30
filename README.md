@@ -13,6 +13,10 @@ Scrivi al bot `<prezzo> <descrizione> [diviso]`:
 
 Al posto di `diviso` funzionano anche `divisa`, `div`, `condiviso`, `condivisa`, `split`, `splittato` e `splittata`, sempre in fondo al messaggio.
 
+Quando una spesa va sul foglio condiviso, il bot avvisa gli altri utenti che usano lo stesso foglio, con chi l'ha aggiunta, descrizione e prezzo. Le spese personali non vengono notificate.
+
+Per ricevere gli avvisi ognuno deve aver scritto al bot almeno una volta in privato, anche solo `/start`.
+
 Comandi: `/help` e `/about`.
 
 ## Come deve essere fatto il foglio
@@ -90,6 +94,8 @@ systemctl --user status telegram-bot
 
 Per tornare indietro: `git switch --detach <versione annotata>` e poi riavvia il servizio.
 
+Il bot crea da solo `users/chats.json`, con gli ID delle chat per gli avvisi. Se lo cancelli, ognuno deve riscrivere al bot.
+
 Le spese in attesa di risposta sono solo in memoria: un riavvio in quei 30 secondi le perde.
 
 ## Problemi comuni
@@ -99,6 +105,7 @@ Le spese in attesa di risposta sono solo in memoria: un riavvio in quei 30 secon
 | Il bot non risponde | Stato del servizio e log |
 | `Error code: 409` nei log | Un'altra istanza usa lo stesso token |
 | `Error code: 502` o timeout nei log | Problema di rete o di Telegram: il bot riprova da solo |
+| Un utente non riceve gli avvisi | Deve scrivere `/start` al bot e avere lo stesso `SHARED_URL` |
 | "Non sei autorizzato" | `USERNAME` in `users/users.json` |
 | "users.json non è valido" | Virgole, virgolette e parentesi vicino alla riga indicata |
 | "Accesso negato al foglio" | Condividi il foglio con l'indirizzo indicato nel messaggio |

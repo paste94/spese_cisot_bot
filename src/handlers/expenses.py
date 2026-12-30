@@ -31,10 +31,11 @@ class ExpenseFlow:
     così non si perde e non si scrive due volte. L'attesa è solo in memoria.
     """
 
-    def __init__(self, bot, store, sheets, timeout: float):
+    def __init__(self, bot, store, sheets, chats, timeout: float):
         self._bot = bot
         self._store = store
         self._sheets = sheets
+        self._chats = chats
         self._timeout = timeout
         self._pending = {}  # (chat_id, message_id della domanda) -> Pending
         self._lock = threading.Lock()
@@ -102,6 +103,7 @@ class ExpenseFlow:
 
     def _save(self, chat_id, username, expense):
         """Salva e comunica l'esito. Non solleva: gira anche nel thread del timer."""
+        saved = False
         try:
             if expense.split:
                 url = self._store.get_shared_url(username)
@@ -120,11 +122,27 @@ class ExpenseFlow:
             )
         else:
             text = f"✅ Spesa aggiunta: {expense}"
+            saved = True
         best_effort(self._bot.send_message, chat_id, text)
+        if saved and expense.split:
+            best_effort(self._notify_others, username, expense)
+
+    def _notify_others(self, username, expense):
+        """Avvisa chi usa lo stesso foglio condiviso."""
+        text = (
+            f"👥 {username} ha aggiunto una spesa condivisa:\n"
+            f"{expense.description} - {expense.price}€"
+        )
+        for other in self._store.get_sharing_users(username):
+            chat_id = self._chats.get(other)
+            if chat_id is None:
+                logger.warning("Notifica a %s non inviata: non ha ancora scritto al bot", other)
+                continue
+            best_effort(self._bot.send_message, chat_id, text)
 
 
-def register(bot, store, sheets, timeout):
-    flow = ExpenseFlow(bot, store, sheets, timeout)
+def register(bot, store, sheets, chats, timeout):
+    flow = ExpenseFlow(bot, store, sheets, chats, timeout)
     guard = guarded(bot, store)
     bot.register_callback_query_handler(
         guard(flow.on_answer), func=lambda call: call.data in (SPLIT_YES, SPLIT_NO)

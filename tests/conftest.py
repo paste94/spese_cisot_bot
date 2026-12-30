@@ -7,6 +7,7 @@ import pytest
 from telebot import apihelper
 from telebot.types import Update
 
+from chat_registry import ChatRegistry
 from main import build_bot
 from user_store import UserStore
 
@@ -93,6 +94,10 @@ class Chat:
             "data": data, "message": message,
         })
 
+    def sent_to(self, chat_id):
+        return [p["text"] for name, p in self.calls
+                if name == "sendMessage" and str(p["chat_id"]) == str(chat_id)]
+
     @property
     def replies(self):
         return [p["text"] for name, p in self.calls if name == "sendMessage"]
@@ -103,6 +108,11 @@ def store(tmp_path):
     path = tmp_path / "users.json"
     path.write_text(json.dumps({"USER_LIST": [{
         "USERNAME": "mario", "GSHEET_URL": PERSONAL, "SHARED_URL": SHARED,
+    }, {
+        # Stesso foglio condiviso di mario, con un link scritto diversamente.
+        "USERNAME": "anna", "GSHEET_URL": PERSONAL, "SHARED_URL": SHARED.split("?")[0],
+    }, {
+        "USERNAME": "luca", "GSHEET_URL": PERSONAL, "SHARED_URL": sheet_url("altro"),
     }]}))
     return UserStore(path)
 
@@ -113,11 +123,16 @@ def sheets():
 
 
 @pytest.fixture
-def make_chat(store, sheets, monkeypatch):
+def chats(tmp_path):
+    return ChatRegistry(tmp_path / "chats.json")
+
+
+@pytest.fixture
+def make_chat(store, sheets, chats, monkeypatch):
     def make(timeout=60):
         chat = Chat()
         monkeypatch.setattr(apihelper, "CUSTOM_REQUEST_SENDER", chat.fake_request)
-        chat.bot = build_bot("1:test", store, sheets, timeout=timeout, threaded=False)
+        chat.bot = build_bot("1:test", store, sheets, chats, timeout=timeout, threaded=False)
         return chat
     return make
 
