@@ -1,3 +1,109 @@
-# UPDATE SHEET
-Go to 
-users/users.json and edit the url value.
+# Spese Cisot Bot
+
+Bot Telegram che registra le spese di famiglia su Google Sheets. Gira su un Raspberry Pi.
+
+## Come si usa
+
+Scrivi al bot `<prezzo> <descrizione> [diviso]`:
+
+| Messaggio | Risultato |
+| --- | --- |
+| `30 spesa diviso` | Va subito sul foglio condiviso |
+| `12,50 pizza` | Il bot chiede se è divisa. Senza risposta entro 30 secondi va sul foglio personale |
+
+Al posto di `diviso` funzionano anche `divisa`, `div`, `condiviso`, `condivisa`, `split`, `splittato` e `splittata`, sempre in fondo al messaggio.
+
+Comandi: `/help`, `/about` e `/settings` (cambia o aggiunge il foglio personale).
+
+## Come deve essere fatto il foglio
+
+Serve una scheda per ogni mese: `Gen`, `Feb`, `Mar`, `Apr`, `Mag`, `Giu`, `Lug`, `Ago`, `Set`, `Ott`, `Nov`, `Dic`. Il bot scrive nella prima riga con la colonna A vuota:
+
+| Foglio | A | B | Prezzo |
+| --- | --- | --- | --- |
+| Personale | descrizione | giorno | colonna C |
+| Condiviso | descrizione | giorno | colonna E |
+
+Il foglio va condiviso in modifica con l'indirizzo `client_email` che trovi in `g-sheet-credentials.json`.
+
+## Installazione
+
+Serve Python 3.11 o successivo.
+
+```bash
+python3 -m venv venv
+venv/bin/pip install -r requirements.txt
+cp .env.example .env                              # inserisci il token di BotFather
+cp users/users.json.example users/users.json      # inserisci utenti e fogli
+```
+
+Copia nella cartella principale anche `g-sheet-credentials.json`, la chiave del service account Google.
+
+In `users/users.json` ogni utente ha:
+
+| Campo | Significato |
+| --- | --- |
+| `USERNAME` | Username Telegram senza `@`, maiuscole comprese |
+| `GSHEET_URL` | Foglio personale in uso |
+| `GSHEET_OLD` | Altri fogli personali, selezionabili da `/settings` |
+| `SHARED_URL` | Foglio condiviso, modificabile solo da questo file |
+
+Le modifiche a questo file valgono subito, senza riavviare il bot.
+
+Il bot si prova in locale con `venv/bin/python src/main.py`, ma prima va fermato sul Raspberry: Telegram accetta una sola istanza per token.
+
+## Servizio sul Raspberry
+
+Il bot è un servizio systemd dell'utente `pi`, in `/home/pi/Applications/spese_cisot_bot`. Prima installazione:
+
+```bash
+mkdir -p ~/.config/systemd/user
+cp service/telegram-bot.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now telegram-bot
+sudo loginctl enable-linger pi    # avvio all'accensione, anche senza login
+```
+
+| Operazione | Comando |
+| --- | --- |
+| Stato | `systemctl --user status telegram-bot` |
+| Riavvio | `systemctl --user restart telegram-bot` |
+| Arresto | `systemctl --user stop telegram-bot` |
+| Log in tempo reale | `journalctl --user -u telegram-bot -f` |
+| Log degli ultimi giorni | file in `log/` |
+
+## Aggiornamento
+
+Sul Raspberry, nella cartella del progetto:
+
+```bash
+git rev-parse --short HEAD        # annota la versione attuale
+git pull --ff-only
+venv/bin/pip install -r requirements.txt
+systemctl --user restart telegram-bot
+systemctl --user status telegram-bot
+```
+
+Per tornare indietro: `git switch --detach <versione annotata>` e poi riavvia il servizio.
+
+Le spese in attesa di risposta sono solo in memoria: un riavvio in quei 30 secondi le perde.
+
+## Problemi comuni
+
+| Sintomo | Cosa controllare |
+| --- | --- |
+| Il bot non risponde | Stato del servizio e log |
+| `Error code: 409` nei log | Un'altra istanza usa lo stesso token |
+| `Error code: 502` o timeout nei log | Problema di rete o di Telegram: il bot riprova da solo |
+| "Non sei autorizzato" | `USERNAME` in `users/users.json` |
+| "Accesso negato al foglio" | Condividi il foglio con l'indirizzo indicato nel messaggio |
+| "Nel foglio manca la scheda" | Crea la scheda del mese |
+
+## Sviluppo
+
+```bash
+venv/bin/pip install -r requirements-dev.txt
+venv/bin/python -m pytest
+```
+
+Architettura e regole per modificare il codice sono in [AGENTS.md](AGENTS.md).

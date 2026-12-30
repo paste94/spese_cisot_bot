@@ -1,0 +1,58 @@
+"""Punto di ingresso: collega configurazione, servizi e handler."""
+
+import logging
+import os
+import sys
+
+from dotenv import load_dotenv
+from telebot import TeleBot
+from telebot.types import BotCommand
+
+from config import CREDENTIALS_FILE, ENV_FILE, SPLIT_TIMEOUT_SECONDS, USERS_FILE
+from handlers import commands, expenses, settings
+from handlers.common import best_effort
+from logging_setup import setup_logging
+from sheets import Sheets
+from user_store import UserStore
+
+logger = logging.getLogger(__name__)
+
+
+def build_bot(token, store, sheets, timeout=SPLIT_TIMEOUT_SECONDS, **options) -> TeleBot:
+    """Crea il bot. telebot usa il primo handler che corrisponde: l'ordine conta."""
+    bot = TeleBot(token, **options)
+    commands.register(bot)
+    settings.register(bot, store, sheets)
+    expenses.register(bot, store, sheets, timeout)
+
+    @bot.callback_query_handler(func=lambda call: True)
+    def expired_button(call):
+        """Pulsanti inviati da versioni precedenti del bot."""
+        bot.answer_callback_query(call.id, "Pulsante scaduto: ripeti l'operazione.")
+
+    return bot
+
+
+def main():
+    load_dotenv(ENV_FILE)
+    token = os.getenv("TELEGRAM_BOT_TOKEN")
+    if not token:
+        sys.exit(f"TELEGRAM_BOT_TOKEN mancante in {ENV_FILE}")
+    setup_logging(token)
+
+    bot = build_bot(token, UserStore(USERS_FILE), Sheets(CREDENTIALS_FILE))
+    best_effort(bot.set_my_commands, [
+        BotCommand("help", "🆘 Guida rapida"),
+        BotCommand("about", "👀 Info sul bot"),
+        BotCommand("settings", "⚙️ Impostazioni"),
+    ])
+    logger.info("Bot avviato")
+    bot.infinity_polling(
+        timeout=20,
+        long_polling_timeout=20,
+        allowed_updates=["message", "callback_query"],
+    )
+
+
+if __name__ == "__main__":
+    main()

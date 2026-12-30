@@ -1,7 +1,3 @@
-python-dotenv
-pyTelegramBotAPI
-google-api-python-client
-google-auth
-google-auth-oauthlib
-google-auth-httplib2
-gspread
+pyTelegramBotAPI==4.28.0
+gspread==6.2.1
+python-dotenv==1.1.1
