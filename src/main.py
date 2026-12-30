@@ -10,7 +10,7 @@ from telebot.types import BotCommand
 
 from chat_registry import ChatRegistry
 from config import CHATS_FILE, CREDENTIALS_FILE, ENV_FILE, SPLIT_TIMEOUT_SECONDS, USERS_FILE
-from handlers import commands, expenses, reports
+from handlers import commands, expenses, reports, sheet_links
 from handlers.common import best_effort
 from logging_setup import setup_logging
 from sheets import Sheets
@@ -34,6 +34,7 @@ def build_bot(token, store, sheets, chats, timeout=SPLIT_TIMEOUT_SECONDS, **opti
 
     commands.register(bot)
     reports.register(bot, store, sheets)
+    sheet_links.register(bot, store, sheets, chats)
     expenses.register(bot, store, sheets, chats, timeout)
 
     @bot.callback_query_handler(func=lambda call: True)
@@ -58,6 +59,7 @@ def main():
         BotCommand("mese", "💰 Quanto ho speso questo mese"),
         BotCommand("categorie", "🗂 Spese del mese per categoria"),
         BotCommand("grafici", "📊 Grafici del foglio"),
+        BotCommand("foglio", "📄 Imposta il foglio di un anno"),
         BotCommand("help", "🆘 Guida rapida"),
         BotCommand("about", "👀 Info sul bot"),
     ])

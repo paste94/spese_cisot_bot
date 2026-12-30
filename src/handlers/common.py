@@ -19,6 +19,16 @@ def best_effort(func, *args, **kwargs):
         return None
 
 
+def notify_users(bot, chats, usernames, text):
+    """Avvisa altri utenti. Un invio fallito non blocca gli altri."""
+    for username in usernames:
+        chat_id = chats.get(username)
+        if chat_id is None:
+            logger.warning("Notifica a %s non inviata: non ha ancora scritto al bot", username)
+            continue
+        best_effort(bot.send_message, chat_id, text)
+
+
 def guarded(bot, store):
     """Decoratore: blocca chi non è autorizzato e segnala gli errori in chat."""
 

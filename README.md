@@ -22,9 +22,22 @@ Per ricevere gli avvisi ognuno deve aver scritto al bot almeno una volta in priv
 | `/mese` | Totale speso nel mese corrente |
 | `/categorie` | Totale del mese diviso per categoria, con le percentuali |
 | `/grafici` | Elenco dei grafici della scheda `Grafici`: tocchi un pulsante e arriva l'immagine |
+| `/foglio` | Mostra i fogli di ogni anno e ne imposta uno nuovo |
 | `/help`, `/about` | Guida e informazioni |
 
 `/mese` e `/categorie` mostrano i due fogli separati. Nel personale contano la colonna `Speso reale`, cioè il prezzo già diviso; nel condiviso la colonna `Speso`, con le spese di tutti. Le spese aggiunte dal bot non hanno categoria finché non la scegli nel foglio: fino ad allora compaiono come "Senza categoria".
+
+## Cambio d'anno
+
+Ogni utente ha un foglio personale e uno condiviso per ogni anno. Il bot usa quello dell'anno in corso, quindi il foglio nuovo si può impostare già a dicembre: il cambio avviene da solo il 1° gennaio.
+
+1. Crea il foglio del nuovo anno e condividilo in modifica con l'account del bot (`/foglio` ti mostra l'indirizzo).
+2. Scrivi `/foglio` e scegli personale o condiviso, e l'anno.
+3. Incolla il link. Il bot controlla accesso, schede dei mesi e colonne, poi chiede conferma.
+
+- Il foglio condiviso basta impostarlo una volta: vale per tutti quelli che lo usano, e il bot li avvisa.
+- I link degli anni passati restano in `users/users.json`.
+- Se l'anno in corso non ha un foglio, il bot non registra la spesa e lo dice in chat.
 
 ## Come deve essere fatto il foglio
 
@@ -60,10 +73,11 @@ In `users/users.json` ogni utente ha:
 | Campo | Significato |
 | --- | --- |
 | `USERNAME` | Username Telegram senza `@`, maiuscole comprese |
-| `GSHEET_URL` | Link del foglio personale |
-| `SHARED_URL` | Link del foglio condiviso |
+| `GSHEET_URL` | Link del foglio personale, uno per anno: `{"2026": "...", "2027": "..."}` |
+| `SHARED_URL` | Link del foglio condiviso, uno per anno |
+| `SOSTITUITI` | Lo scrive il bot: link cambiati nello stesso anno, con la data |
 
-Per cambiare foglio modifica i link in questo file: valgono subito, senza riavviare il bot.
+I link si cambiano con `/foglio` o modificando questo file: valgono subito, senza riavviare il bot.
 
 Il bot si prova in locale con `venv/bin/python src/main.py`, ma prima va fermato sul Raspberry: Telegram accetta una sola istanza per token.
 
@@ -116,7 +130,8 @@ Le spese in attesa di risposta sono solo in memoria: un riavvio in quei 30 secon
 | "Non sei autorizzato" | `USERNAME` in `users/users.json` |
 | "users.json non è valido" | Virgole, virgolette e parentesi vicino alla riga indicata |
 | "Troppi grafici in poco tempo" | Limite di Google: aspetta un minuto |
-| "Accesso negato al foglio" | Condividi il foglio con l'indirizzo indicato nel messaggio |
+| "Il foglio … non è ancora impostato" | Imposta il foglio di quest'anno con `/foglio` e reinvia la spesa |
+| "Accesso negato al foglio" o "in sola lettura" | Condividi il foglio con l'indirizzo indicato nel messaggio |
 | "Nel foglio manca la scheda" | Crea la scheda del mese |
 | "Non trovo le colonne" | Titoli `Nome`, `Data` e `Speso` nella scheda del mese |
 

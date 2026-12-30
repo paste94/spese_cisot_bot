@@ -11,7 +11,8 @@ def register(bot):
             "Esempi:\n12,50 pizza\n30 spesa diviso\n\n"
             "/mese - quanto hai speso questo mese\n"
             "/categorie - spese del mese per categoria\n"
-            "/grafici - grafici del foglio",
+            "/grafici - grafici del foglio\n"
+            "/foglio - imposta il foglio di un anno",
         )
 
     @bot.message_handler(commands=["about"])

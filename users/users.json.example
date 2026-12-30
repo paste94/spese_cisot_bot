@@ -2,8 +2,12 @@
     "USER_LIST": [
         {
             "USERNAME": "username_telegram_senza_chiocciola",
-            "GSHEET_URL": "https://docs.google.com/spreadsheets/d/ID_FOGLIO_PERSONALE/edit",
-            "SHARED_URL": "https://docs.google.com/spreadsheets/d/ID_FOGLIO_CONDIVISO/edit"
+            "GSHEET_URL": {
+                "2026": "https://docs.google.com/spreadsheets/d/ID_FOGLIO_PERSONALE/edit"
+            },
+            "SHARED_URL": {
+                "2026": "https://docs.google.com/spreadsheets/d/ID_FOGLIO_CONDIVISO/edit"
+            }
         }
     ]
 }

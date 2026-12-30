@@ -1,6 +1,5 @@
 import json
 import logging
-import os
 from datetime import datetime
 from unittest.mock import MagicMock
 
@@ -8,11 +7,12 @@ import gspread
 import pytest
 from conftest import PERSONAL
 
-import sheets as sheets_module
 from errors import UserError
 from expense import Expense
 from logging_setup import RedactingFormatter
 from sheets import Sheets
+
+NOW = datetime(2026, 3, 9)
 
 
 @pytest.fixture
@@ -39,13 +39,11 @@ INCOME_FIRST = ["Nome", "Data", "Ammontare", "", "SPESO", "nome ", "Data"]
 def test_add_expense_follows_headers(google, rows, cells):
     worksheet = google.open_by_url.return_value.worksheet.return_value
     worksheet.get_all_values.return_value = rows
-    Sheets("cred.json").add_expense(PERSONAL, Expense(5, "latte"))
-    today = datetime.now()
-    google.open_by_url.return_value.worksheet.assert_called_with(
-        sheets_module.MONTH_NAMES[today.month])
+    Sheets("cred.json").add_expense(PERSONAL, Expense(5, "latte"), NOW)
+    google.open_by_url.return_value.worksheet.assert_called_with("Mar")
     assert worksheet.batch_update.call_args.args[0] == [
         {"range": cell, "values": [[value]]}
-        for cell, value in zip(cells, ("latte", today.day, 5))
+        for cell, value in zip(cells, ("latte", 9, 5))
     ]
     google.http_client.session.close.assert_called_once()
 
@@ -57,7 +55,7 @@ def test_missing_headers_write_nothing(google, rows):
     worksheet = google.open_by_url.return_value.worksheet.return_value
     worksheet.get_all_values.return_value = rows
     with pytest.raises(UserError, match="non trovo le colonne"):
-        Sheets("cred.json").add_expense(PERSONAL, Expense(5, "latte"))
+        Sheets("cred.json").add_expense(PERSONAL, Expense(5, "latte"), NOW)
     worksheet.batch_update.assert_not_called()
 
 
@@ -67,34 +65,49 @@ def test_sheet_errors_are_readable(google, tmp_path):
     service = Sheets(credentials)
     google.open_by_url.side_effect = PermissionError
     with pytest.raises(UserError, match="bot@example.com"):
-        service.add_expense(PERSONAL, Expense(5, "latte"))
+        service.add_expense(PERSONAL, Expense(5, "latte"), NOW)
     google.open_by_url.side_effect = gspread.NoValidUrlKeyFound
     with pytest.raises(UserError, match="non valido"):
-        service.add_expense("https://example.com", Expense(5, "latte"))
+        service.add_expense("https://example.com", Expense(5, "latte"), NOW)
     google.open_by_url.side_effect = None
     google.open_by_url.return_value.worksheet.side_effect = gspread.WorksheetNotFound
     with pytest.raises(UserError, match="manca la scheda"):
-        service.add_expense(PERSONAL, Expense(5, "latte"))
+        service.add_expense(PERSONAL, Expense(5, "latte"), NOW)
 
 
-def test_store_follows_manual_edits(store):
-    def write(text, mtime):
-        store._path.write_text(text)
-        os.utime(store._path, (mtime, mtime))
+def api_error(code):
+    response = MagicMock()
+    response.json.return_value = {"error": {"code": code, "message": "x", "status": "x"}}
+    return gspread.exceptions.APIError(response)
 
-    write(json.dumps({"USER_LIST": [{"USERNAME": "anna", "GSHEET_URL": "nuovo"}]}), 1)
-    assert store.get_url("anna") == "nuovo"
-    assert not store.is_authorized("mario")
-    with pytest.raises(UserError, match="SHARED_URL"):
-        store.get_shared_url("anna")
 
-    write('{"USER_LIST": [\n,]}', 2)
-    for _ in range(2):
-        with pytest.raises(UserError, match="riga 2"):
-            store.is_authorized("anna")
-    write("{}", 3)
-    with pytest.raises(UserError, match="USER_LIST"):
-        store.is_authorized("anna")
+def test_check_new_sheet(google):
+    spreadsheet = google.open_by_url.return_value
+    spreadsheet.title = "Spese 2027"
+    tabs = []
+    for name in ("Gen", "Feb"):
+        tab = MagicMock()
+        tab.title = name
+        tabs.append(tab)
+    spreadsheet.worksheets.return_value = tabs
+    spreadsheet.values_batch_get.return_value = {
+        "valueRanges": [{"values": [TITLE, PERSONAL_HEADER]}, {}]}
+    title, problems = Sheets("cred.json").check(PERSONAL)
+    assert title == "Spese 2027"
+    assert problems[0].startswith("Mancano le schede: Mar, Apr")
+    assert problems[1].endswith("in: Feb")
+    spreadsheet.update_title.assert_called_once_with("Spese 2027")
+
+
+def test_read_only_sheet_is_explained(google, tmp_path):
+    credentials = tmp_path / "cred.json"
+    credentials.write_text(json.dumps({"client_email": "bot@example.com"}))
+    google.open_by_url.return_value.update_title.side_effect = api_error(403)
+    with pytest.raises(UserError, match="sola lettura.*bot@example.com"):
+        Sheets(credentials).check(PERSONAL)
+    google.open_by_url.return_value.update_title.side_effect = api_error(500)
+    with pytest.raises(gspread.exceptions.APIError):
+        Sheets(credentials).check(PERSONAL)
 
 
 def test_token_is_redacted_in_traceback():

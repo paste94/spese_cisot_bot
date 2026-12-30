@@ -1,9 +1,13 @@
 """Riepiloghi del mese e grafici. Leggono i fogli, non li modificano."""
 
+from datetime import datetime
+
 from telebot.types import InlineKeyboardButton, InlineKeyboardMarkup
 
+from config import MONTH_NAMES
 from errors import UserError
 from handlers.common import best_effort, guarded
+from user_store import PERSONAL, SHARED
 
 CHART = "chart:"  # seguito da "<foglio>:<id del grafico>"
 
@@ -29,19 +33,22 @@ def format_categories(totals: dict) -> str:
 class Reports:
     def __init__(self, bot, store, sheets):
         self._bot = bot
+        self._store = store
         self._sheets = sheets
-        # chiave breve per i pulsanti -> (etichetta, link del foglio dell'utente)
+        # chiave breve per i pulsanti -> (etichetta, campo in users.json)
         self._sources = {
-            "p": ("👤 Personale", store.get_url),
-            "s": ("👥 Condiviso (spese di tutti)", store.get_shared_url),
+            "p": ("👤 Personale", PERSONAL),
+            "s": ("👥 Condiviso (spese di tutti)", SHARED),
         }
 
     def _month_report(self, message, title, format_totals):
         best_effort(self._bot.send_chat_action, message.chat.id, "typing")
-        parts = [f"{title} - {self._sheets.current_month()}"]
-        for label, get_url in self._sources.values():
+        now = datetime.now()
+        parts = [f"{title} - {MONTH_NAMES[now.month]} {now.year}"]
+        for label, field in self._sources.values():
             try:
-                text = format_totals(self._sheets.month_totals(get_url(message.from_user.username)))
+                url = self._store.get_link(message.from_user.username, field, now.year)
+                text = format_totals(self._sheets.month_totals(url, now.month))
             except UserError as e:
                 text = f"⚠️ {e}"  # un foglio con problemi non nasconde l'altro
             parts.append(f"{label}\n{text}")
@@ -55,10 +62,12 @@ class Reports:
 
     def on_charts(self, message):
         best_effort(self._bot.send_chat_action, message.chat.id, "typing")
-        for key, (label, get_url) in self._sources.items():
+        year = datetime.now().year
+        for key, (label, field) in self._sources.items():
             markup = InlineKeyboardMarkup()
             try:
-                charts = self._sheets.list_charts(get_url(message.from_user.username))
+                charts = self._sheets.list_charts(
+                    self._store.get_link(message.from_user.username, field, year))
                 text = f"{label}\n" + ("Quale grafico vuoi?" if charts else "Nessun grafico.")
             except UserError as e:
                 charts, text = [], f"{label}\n⚠️ {e}"
@@ -71,8 +80,9 @@ class Reports:
         chat_id = call.message.chat.id
         best_effort(self._bot.send_chat_action, chat_id, "upload_photo")
         key, chart_id = call.data.removeprefix(CHART).split(":")
-        label, get_url = self._sources[key]
-        title, image = self._sheets.chart_image(get_url(call.from_user.username), int(chart_id))
+        label, field = self._sources[key]
+        url = self._store.get_link(call.from_user.username, field, datetime.now().year)
+        title, image = self._sheets.chart_image(url, int(chart_id))
         self._bot.send_photo(chat_id, image, caption=f"{title}\n{label}")
 
 

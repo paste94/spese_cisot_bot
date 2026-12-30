@@ -101,21 +101,23 @@ class Sheets:
         except PermissionError as e:
             raise UserError(
                 "Accesso negato al foglio. Condividilo in modifica con "
-                f"{self._service_account_email()}"
+                f"{self.service_account_email()}"
             ) from e
+        except gspread.exceptions.APIError as e:
+            if e.code == 403:  # si può leggere ma non modificare
+                raise UserError(
+                    f"Il foglio è in sola lettura. Condividilo in modifica con {self.service_account_email()}"
+                ) from e
+            raise
         except gspread.NoValidUrlKeyFound as e:
-            raise UserError("Link Google Sheet non valido in users.json.") from e
+            raise UserError("Link Google Sheet non valido.") from e
         except gspread.SpreadsheetNotFound as e:
             raise UserError("Foglio Google non trovato.") from e
         finally:
             client.http_client.session.close()
 
-    def _service_account_email(self) -> str:
+    def service_account_email(self) -> str:
         return json.loads(Path(self._credentials_file).read_text())["client_email"]
-
-    @staticmethod
-    def current_month() -> str:
-        return MONTH_NAMES[datetime.now().month]
 
     @staticmethod
     def _worksheet(spreadsheet, title: str):
@@ -124,10 +126,32 @@ class Sheets:
         except gspread.WorksheetNotFound as e:
             raise UserError(f"Nel foglio manca la scheda '{title}'.") from e
 
-    def month_totals(self, url: str) -> dict:
-        """Spese del mese corrente, sommate per categoria."""
+    def check(self, url: str) -> tuple:
+        """(titolo, problemi) di un foglio che si vuole iniziare a usare."""
         with self._open(url) as spreadsheet:
-            worksheet = self._worksheet(spreadsheet, self.current_month())
+            title = spreadsheet.title
+            # Riscrive lo stesso titolo: l'unico modo di sapere se si può modificare.
+            spreadsheet.update_title(title)
+            tabs = {worksheet.title for worksheet in spreadsheet.worksheets()}
+            months = [month for month in MONTH_NAMES.values() if month in tabs]
+            missing = [month for month in MONTH_NAMES.values() if month not in tabs]
+            problems = [f"Mancano le schede: {', '.join(missing)}"] if missing else []
+            if months:
+                ranges = [f"{month}!1:{_HEADER_SEARCH_ROWS}" for month in months]
+                wrong = []
+                for month, values in zip(months, spreadsheet.values_batch_get(ranges)["valueRanges"]):
+                    try:
+                        find_columns(values.get("values", []))
+                    except UserError:
+                        wrong.append(month)
+                if wrong:
+                    problems.append(f"Mancano 'Nome', 'Data' o 'Speso' in: {', '.join(wrong)}")
+            return title, problems
+
+    def month_totals(self, url: str, month: int) -> dict:
+        """Spese del mese (1-12), sommate per categoria."""
+        with self._open(url) as spreadsheet:
+            worksheet = self._worksheet(spreadsheet, MONTH_NAMES[month])
             return sum_by_category(
                 worksheet.get_all_values(value_render_option="UNFORMATTED_VALUE")
             )
@@ -157,18 +181,17 @@ class Sheets:
         response.raise_for_status()
         return chart.title, pdf_to_png(response.content, chart)
 
-    def add_expense(self, url: str, expense: Expense) -> None:
-        """Scrive la spesa nella prima riga libera della scheda del mese."""
+    def add_expense(self, url: str, expense: Expense, when: datetime) -> None:
+        """Scrive la spesa nella prima riga libera della scheda del mese di `when`."""
         start = time.monotonic()
         with self._write_lock, self._open(url) as spreadsheet:
-            now = datetime.now()
-            month = MONTH_NAMES[now.month]
+            month = MONTH_NAMES[when.month]
             worksheet = self._worksheet(spreadsheet, month)
 
             rows = worksheet.get_all_values()
             header_row, columns = find_columns(rows)
             row = find_free_row(rows, header_row, columns)
-            values = {NAME: expense.description, DATE: now.day, PRICE: expense.price}
+            values = {NAME: expense.description, DATE: when.day, PRICE: expense.price}
             worksheet.batch_update([
                 {"range": rowcol_to_a1(row, columns[header]), "values": [[value]]}
                 for header, value in values.items()

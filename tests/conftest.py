@@ -2,6 +2,7 @@
 
 import json
 import threading
+from datetime import date
 
 import pytest
 from telebot import apihelper
@@ -17,6 +18,7 @@ def sheet_url(name):
     return f"https://docs.google.com/spreadsheets/d/{name}/edit?gid=1"
 
 
+YEAR = str(date.today().year)
 PERSONAL, SHARED = (sheet_url(n) for n in ("personal", "shared"))
 
 
@@ -24,14 +26,20 @@ class FakeSheets:
     def __init__(self):
         self.saved = []
         self.error = None
+        self.problems = []
         self.totals = {}  # url -> {categoria: totale}
         self.charts = {}  # url -> [Chart]
         self.written = threading.Event()
 
-    def current_month(self):
-        return "Dic"
+    def service_account_email(self):
+        return "bot@example.com"
 
-    def month_totals(self, url):
+    def check(self, url):
+        if self.error:
+            raise self.error
+        return "Titolo " + url.split("/")[5], self.problems
+
+    def month_totals(self, url, month):
         if url not in self.totals:
             raise UserError("manca la scheda")
         return self.totals[url]
@@ -42,7 +50,7 @@ class FakeSheets:
     def chart_image(self, url, chart_id):
         return next(c.title for c in self.charts[url] if c.id == chart_id), b"PNG"
 
-    def add_expense(self, url, expense):
+    def add_expense(self, url, expense, when):
         self.written.set()
         if self.error:
             raise self.error
@@ -124,12 +132,14 @@ class Chat:
 def store(tmp_path):
     path = tmp_path / "users.json"
     path.write_text(json.dumps({"USER_LIST": [{
-        "USERNAME": "mario", "GSHEET_URL": PERSONAL, "SHARED_URL": SHARED,
+        "USERNAME": "mario", "GSHEET_URL": {YEAR: PERSONAL}, "SHARED_URL": {YEAR: SHARED},
     }, {
         # Stesso foglio condiviso di mario, con un link scritto diversamente.
-        "USERNAME": "anna", "GSHEET_URL": PERSONAL, "SHARED_URL": SHARED.split("?")[0],
+        "USERNAME": "anna", "GSHEET_URL": {YEAR: PERSONAL},
+        "SHARED_URL": {YEAR: SHARED.split("?")[0]},
     }, {
-        "USERNAME": "luca", "GSHEET_URL": PERSONAL, "SHARED_URL": sheet_url("altro"),
+        "USERNAME": "luca", "GSHEET_URL": {YEAR: PERSONAL},
+        "SHARED_URL": {YEAR: sheet_url("altro")},
     }]}))
     return UserStore(path)
 

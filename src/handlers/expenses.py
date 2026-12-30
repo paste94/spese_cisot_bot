@@ -3,12 +3,14 @@
 import logging
 import threading
 from dataclasses import dataclass, replace
+from datetime import datetime
 
 from telebot.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from errors import UserError
 from expense import Expense, parse_expense
-from handlers.common import best_effort, guarded
+from handlers.common import best_effort, guarded, notify_users
+from user_store import PERSONAL, SHARED
 
 logger = logging.getLogger(__name__)
 
@@ -105,11 +107,10 @@ class ExpenseFlow:
         """Salva e comunica l'esito. Non solleva: gira anche nel thread del timer."""
         saved = False
         try:
-            if expense.split:
-                url = self._store.get_shared_url(username)
-            else:
-                url = self._store.get_url(username)
-            self._sheets.add_expense(url, expense)
+            # Una sola lettura dell'ora: a Capodanno foglio e scheda devono concordare.
+            now = datetime.now()
+            url = self._store.get_link(username, SHARED if expense.split else PERSONAL, now.year)
+            self._sheets.add_expense(url, expense, now)
         except UserError as e:
             logger.warning("Spesa di %s non salvata: %s", username, e)
             text = f"❌ Spesa NON salvata: {expense}\n{e}"
@@ -133,12 +134,7 @@ class ExpenseFlow:
             f"👥 {username} ha aggiunto una spesa condivisa:\n"
             f"{expense.description} - {expense.price}€"
         )
-        for other in self._store.get_sharing_users(username):
-            chat_id = self._chats.get(other)
-            if chat_id is None:
-                logger.warning("Notifica a %s non inviata: non ha ancora scritto al bot", other)
-                continue
-            best_effort(self._bot.send_message, chat_id, text)
+        notify_users(self._bot, self._chats, self._store.get_sharing_users(username), text)
 
 
 def register(bot, store, sheets, chats, timeout):

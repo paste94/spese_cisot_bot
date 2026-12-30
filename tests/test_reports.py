@@ -1,12 +1,14 @@
+from datetime import date
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import gspread
 import pytest
-from conftest import PERSONAL, SHARED
+from conftest import PERSONAL, SHARED, YEAR
 
 import charts
 from charts import Chart, export_params, parse_charts
+from config import MONTH_NAMES
 from errors import UserError
 from handlers.reports import format_categories, format_euro
 from sheets import Sheets, sum_by_category
@@ -46,7 +48,7 @@ def test_month_command(chat, sheets):
     sheets.totals = {PERSONAL: {"A": 1000, "B": 0.5}, SHARED: {"A": 7}}
     chat.write("/mese")
     assert chat.replies == [
-        "💰 Spese del mese - Dic\n\n👤 Personale\n1.000,50 €\n\n👥 Condiviso (spese di tutti)\n7,00 €"
+        f"💰 Spese del mese - {MONTH_NAMES[date.today().month]} {YEAR}\n\n👤 Personale\n1.000,50 €\n\n👥 Condiviso (spese di tutti)\n7,00 €"
     ]
     assert sheets.saved == []
 

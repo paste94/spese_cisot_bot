@@ -18,11 +18,12 @@ venv/bin/python -m pytest          # non usa rete, token o fogli veri
 | `src/expense.py` | `Expense` e lettura del messaggio |
 | `src/handlers/expenses.py` | Flusso della spesa, domanda "divisa?", timeout |
 | `src/handlers/reports.py` | `/mese`, `/categorie`, `/grafici` (sola lettura) |
+| `src/handlers/sheet_links.py` | `/foglio`: imposta il foglio di un anno |
 | `src/charts.py` | Posizione dei grafici e conversione PDF → PNG |
 | `src/handlers/commands.py` | `/help`, `/about` |
 | `src/handlers/common.py` | Autorizzazione ed errori (`guarded`, `best_effort`) |
 | `src/sheets.py` | Unico punto che parla con Google |
-| `src/user_store.py` | Unico punto che legge `users/users.json` (il bot non lo scrive mai) |
+| `src/user_store.py` | Unico punto che legge e scrive `users/users.json`: un link per anno |
 | `src/chat_registry.py` | ID delle chat per le notifiche, in `users/chats.json` (lo scrive il bot) |
 | `src/logging_setup.py` | Log e oscuramento del token |
 | `src/errors.py` | `UserError`: il suo testo viene mostrato in chat |
@@ -34,6 +35,9 @@ venv/bin/python -m pytest          # non usa rete, token o fogli veri
 - **Spese in attesa:** sono legate al messaggio con la domanda, non all'utente. Chi le toglie da `_pending` è l'unico a salvarle: evita perdite e doppioni.
 - **Prima salvare, poi l'estetica:** le chiamate Telegram accessorie passano da `best_effort`, così un errore non fa perdere la spesa.
 - **Notifiche:** solo per spese condivise e solo dopo un salvataggio confermato. Un invio fallito non deve toccare la spesa né gli altri destinatari.
+- **Link per anno:** `GSHEET_URL` e `SHARED_URL` sono `{"anno": "link"}`. Non cancellare mai un link: gli anni passati sono lo storico, e uno sostituito nello stesso anno va in `SOSTITUITI`. Se manca l'anno in corso si rifiuta la spesa, senza ripiegare su quello vecchio.
+- **Data unica:** anno (foglio) e mese (scheda) vengono dalla stessa lettura dell'ora, altrimenti a Capodanno non concordano.
+- **Foglio condiviso:** cambiarlo lo cambia per tutti quelli che lo usano.
 - **Scrittura sul foglio:** la ricerca della riga libera e la scrittura restano nello stesso lock.
 - **Client Google:** se ne crea uno per operazione, con timeout. Riutilizzarlo causava blocchi sul Raspberry.
 - **Grafici:** l'API non li esporta. Si esporta in PDF la zona di celle sotto il grafico e la si ritaglia con `pdftoppm`. Google limita le esportazioni (429 dopo circa 6 di seguito): una alla volta, mai tutte insieme.
