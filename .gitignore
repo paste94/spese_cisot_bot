@@ -1,8 +1,17 @@
+# Segreti e dati locali
 .env
 g-sheet-credentials.json
-__pycache__
-venv/
 users/users.json
-.vscode
-bot.log*
+
+# Log (quelli vecchi possono contenere il token)
 log/
+bot.log*
+
+# Ambiente e file generati
+__pycache__/
+.pytest_cache/
+venv/
+.venv/
+.vscode
+.DS_Store
+src_old.zip

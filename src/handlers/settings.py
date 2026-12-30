@@ -1,98 +1,111 @@
-from bot_instance import bot
-from services.gsheet.utils import get_sheet_name
-from services.settings.settings_state import SettingsState
-from services.users.users import USERS
-from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
-from services.utilities import handle_errors
+"""/settings: scelta e aggiunta del foglio personale."""
 
-# /settings
-@bot.message_handler(commands=['settings'])
-def about_cmd(message):
-    if not USERS.is_authorized(message.from_user.username):
-        bot.reply_to(message, "❌ Non sei autorizzato a inviare messaggi.")
-        return
+import logging
 
-    current_url = USERS.get_url(message.from_user.username)
-    old_urls = USERS.get_old(message.from_user.username)
-    markup = InlineKeyboardMarkup(row_width=2)
-    markup.add(
-        InlineKeyboardButton(f"📊 {get_sheet_name(current_url)} (CURRENT)", callback_data='current'),
-    )
-    for index, url in enumerate(old_urls):
+from telebot.types import InlineKeyboardButton, InlineKeyboardMarkup
+
+from errors import UserError
+from handlers.common import best_effort, guarded
+from sheets import sheet_id
+
+logger = logging.getLogger(__name__)
+
+CURRENT = "sheet:current"
+NEW = "sheet:new"
+USE = "sheet:use:"  # seguito dall'ID del foglio (limite Telegram: 64 byte)
+DEFAULT_YES = "sheet:default:yes"
+DEFAULT_NO = "sheet:default:no"
+
+
+class SettingsFlow:
+    def __init__(self, bot, store, sheets):
+        self._bot = bot
+        self._store = store
+        self._sheets = sheets
+        self._waiting_link = set()  # (chat_id, user_id)
+        self._new_links = {}  # (chat_id, user_id) -> url da confermare
+
+    def _label(self, url):
+        try:
+            return f"📊 {self._sheets.get_title(url)}"
+        except Exception:
+            # Un foglio irraggiungibile non deve bloccare tutto il menu.
+            logger.exception("Titolo del foglio non leggibile")
+            return f"⚠️ Non accessibile (…{url[-12:]})"
+
+    def on_command(self, message):
+        username = message.from_user.username
+        markup = InlineKeyboardMarkup()
+        current = self._store.get_url(username)
+        markup.add(InlineKeyboardButton(f"{self._label(current)} (CURRENT)", callback_data=CURRENT))
+        for url in self._store.get_old_urls(username):
+            try:
+                data = USE + sheet_id(url)
+            except UserError:
+                logger.warning("Link non valido nell'elenco di %s", username)
+                continue
+            markup.add(InlineKeyboardButton(self._label(url), callback_data=data))
+        markup.add(InlineKeyboardButton("➕ Aggiungi nuovo sheet", callback_data=NEW))
+        self._bot.send_message(message.chat.id, "Seleziona uno sheet", reply_markup=markup)
+
+    def is_expected_link(self, message):
+        """Solo i link: una spesa inviata nel frattempo resta una spesa."""
+        key = (message.chat.id, message.from_user.id)
+        return key in self._waiting_link and "://" in message.text
+
+    def on_link(self, message):
+        key = (message.chat.id, message.from_user.id)
+        url = message.text.strip()
+        title = self._sheets.get_title(url)  # verifica link e permessi
+        self._waiting_link.discard(key)
+        self._new_links[key] = url
+        markup = InlineKeyboardMarkup(row_width=2)
         markup.add(
-            InlineKeyboardButton(f"📊 {get_sheet_name(url)}", callback_data=str(index)),
+            InlineKeyboardButton("✅ Sì (Default)", callback_data=DEFAULT_YES),
+            InlineKeyboardButton("❌ No", callback_data=DEFAULT_NO),
         )
-    markup.add(
-        InlineKeyboardButton(f"➕ Aggiungi nuovo sheet", callback_data='new'),
+        self._bot.send_message(
+            message.chat.id,
+            f"📊 Sheet {title} trovato: Vuoi che questo sheet diventi il default?",
+            reply_markup=markup,
+        )
+
+    def on_button(self, call):
+        best_effort(self._bot.answer_callback_query, call.id)
+        chat_id = call.message.chat.id
+        username = call.from_user.username
+        key = (chat_id, call.from_user.id)
+
+        if call.data == NEW:
+            self._waiting_link.add(key)
+            text = "🔗 Inserisci il link del nuovo Google Sheet da usare:"
+        elif call.data == CURRENT:
+            text = f"Sheet corrente: {self._label(self._store.get_url(username))}"
+        elif call.data in (DEFAULT_YES, DEFAULT_NO):
+            url = self._new_links.pop(key, None)
+            if url is None:
+                raise UserError("Richiesta scaduta. Riapri /settings.")
+            make_current = call.data == DEFAULT_YES
+            self._store.add_url(username, url, make_current)
+            text = f"✅ Impostato nuovo sheet {'come default ' if make_current else ''}correttamente."
+        else:
+            self._switch(username, call.data.removeprefix(USE))
+            text = "✅ Sheet cambiato correttamente."
+        self._bot.send_message(chat_id, text)
+
+    def _switch(self, username, wanted_id):
+        for url in self._store.get_old_urls(username):
+            if f"/{wanted_id}" in url:
+                self._store.switch_to(username, url)
+                return
+        raise UserError("Foglio non più in elenco. Riapri /settings.")
+
+
+def register(bot, store, sheets):
+    flow = SettingsFlow(bot, store, sheets)
+    guard = guarded(bot, store)
+    bot.register_message_handler(guard(flow.on_command), commands=["settings"])
+    bot.register_message_handler(guard(flow.on_link), func=flow.is_expected_link)
+    bot.register_callback_query_handler(
+        guard(flow.on_button), func=lambda call: call.data.startswith("sheet:")
     )
-    bot.set_state(message.from_user.id , SettingsState.waiting_sheet, message.chat.id)
-    bot.send_message(message.chat.id, "Seleziona uno sheet", reply_markup=markup)
-
-# BUTTONS HANDLER
-@bot.callback_query_handler(func=lambda call: True)
-@handle_errors(bot)
-def handle_button_click(call):
-    if not USERS.is_authorized(call.from_user.username):
-        bot.reply_to(call.message, "❌ Non sei autorizzato a inviare messaggi.")
-        return
-    
-    bot.answer_callback_query(call.id)
-    chat_id = call.message.chat.id
-    user_id = call.message.from_user.id
-    if call.data == 'new': 
-        bot.send_message(chat_id, '🔗 Inserisci il link del nuovo Google Sheet da usare:')
-        bot.set_state(user_id , SettingsState.waiting_link, chat_id)
-    if call.data == 'si':
-        set_new_link_button(chat_id, call.from_user.username, call.from_user.id, True)
-        bot.delete_state(user_id, chat_id)
-    if call.data == 'no':
-        set_new_link_button(chat_id, call.from_user.username, call.from_user.id, False)
-        bot.delete_state(user_id, chat_id)
-    if call.data == 'current':
-        bot.send_message(chat_id, f"📊 Sheet corrente: {get_sheet_name(USERS.get_url(call.from_user.username))}")
-        bot.delete_state(user_id, chat_id)
-    if call.data.isdigit():
-        switch_index_button(chat_id, call.from_user.username, int(call.data))
-        bot.delete_state(user_id, chat_id)
-
-# MESSAGE HANDLER (USED FOR LINK)
-@bot.message_handler(state=SettingsState.waiting_link)
-@handle_errors(bot)
-def get_message(message):
-    if not USERS.is_authorized(message.from_user.username):
-        bot.reply_to(message, "❌ Non sei autorizzato a inviare messaggi.")
-        return
-
-    link = message.text.strip()
-    chat_id = message.chat.id
-    user_id = message.from_user.id
-
-    markup = InlineKeyboardMarkup(row_width=2)
-    markup.add(
-        InlineKeyboardButton("✅ Sì (Default)", callback_data="si"),
-        InlineKeyboardButton("❌ No", callback_data="no")
-    )
-
-    sheet_name = get_sheet_name(link)  # Verifica che il link sia valido
-    bot.set_state(user_id , SettingsState.waiting_default, chat_id)
-    with bot.retrieve_data(user_id, chat_id) as data:
-        data["link"] = link
-
-    bot.send_message(
-        chat_id,
-        f"📊 Sheet {sheet_name} trovato: Vuoi che questo sheet diventi il default?",
-        reply_markup=markup
-    )
-
-
-### BUTTONS ###
-def set_new_link_button(chat_id: str, username: str, user_id: str, update_current: bool):
-    with bot.retrieve_data(user_id, chat_id) as data:
-        link = data["link"]
-        data['link'] = None
-    USERS.add_url_to_list(username, link, update_current=update_current)
-    bot.send_message(chat_id, f'✅ Impostato nuovo sheet{" come default "if update_current else " "}correttamente.')
-
-def switch_index_button(chat_id: str, username: str, index: int):
-    USERS.switch_url_by_index(username, index)
-    bot.send_message(chat_id, f'✅ Sheet cambiato correttamente.')

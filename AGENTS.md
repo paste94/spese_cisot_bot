@@ -1,0 +1,51 @@
+# Guida per agenti
+
+Bot Telegram (pyTelegramBotAPI) che scrive spese su Google Sheets (gspread). È in produzione su un Raspberry Pi con circa 900 MB di RAM e Python 3.11. Uso, installazione e deploy sono in [README.md](README.md).
+
+## Comandi
+
+```bash
+venv/bin/pip install -r requirements-dev.txt
+venv/bin/python -m pytest          # non usa rete, token o fogli veri
+```
+
+## Mappa
+
+| File | Responsabilità |
+| --- | --- |
+| `src/main.py` | Avvio; `build_bot` collega tutto e fissa l'ordine degli handler |
+| `src/config.py` | Costanti e percorsi |
+| `src/expense.py` | `Expense` e lettura del messaggio |
+| `src/handlers/expenses.py` | Flusso della spesa, domanda "divisa?", timeout |
+| `src/handlers/settings.py` | `/settings` |
+| `src/handlers/commands.py` | `/help`, `/about` |
+| `src/handlers/common.py` | Autorizzazione ed errori (`guarded`, `best_effort`) |
+| `src/sheets.py` | Unico punto che parla con Google |
+| `src/user_store.py` | Unico punto che legge e scrive `users/users.json` |
+| `src/logging_setup.py` | Log e oscuramento del token |
+| `src/errors.py` | `UserError`: il suo testo viene mostrato in chat |
+| `tests/conftest.py` | Bot vero con rete Telegram simulata |
+
+## Regole da non rompere
+
+- **Ordine degli handler:** telebot usa il primo che corrisponde. Quello delle spese accetta qualsiasi testo, quindi resta l'ultimo tra i messaggi.
+- **Spese in attesa:** sono legate al messaggio con la domanda, non all'utente. Chi le toglie da `_pending` è l'unico a salvarle: evita perdite e doppioni.
+- **Prima salvare, poi l'estetica:** le chiamate Telegram accessorie passano da `best_effort`, così un errore non fa perdere la spesa.
+- **Scrittura sul foglio:** la ricerca della riga libera e la scrittura restano nello stesso lock.
+- **Client Google:** se ne crea uno per operazione, con timeout. Riutilizzarlo causava blocchi sul Raspberry.
+- **Pulsanti:** `call.message.from_user` è il bot; l'utente è `call.from_user`. `callback_data` ha un limite di 64 byte.
+- **Colonne del foglio:** C personale, E condiviso. Cambiarle rompe i fogli in uso.
+- **Errori:** `UserError` per quelli previsti. Gli altri vanno nel log e in chat compare solo il tipo.
+- **Percorsi:** sempre da `config.ROOT`, mai dalla cartella corrente.
+
+## Limiti di sicurezza
+
+- Non leggere a schermo né committare `.env`, `g-sheet-credentials.json`, `users/users.json` e i log. I vecchi `bot.log*` contengono il token.
+- Non lasciare `urllib3` a livello DEBUG: scrive il token nei log.
+- Non avviare il bot in locale mentre gira in produzione (errore 409).
+- Non scrivere sui fogli veri per fare prove.
+- Non fare deploy né riavviare il servizio senza una richiesta esplicita.
+
+## Quando modifichi il codice
+
+Aggiungi un test per ogni comportamento cambiato e aggiorna README e questa mappa se cambiano uso o struttura. `docs/appunti-storici.txt` è solo storico e non descrive il codice attuale.
