@@ -8,6 +8,7 @@ from telebot import apihelper
 from telebot.types import Update
 
 from chat_registry import ChatRegistry
+from errors import UserError
 from main import build_bot
 from user_store import UserStore
 
@@ -23,7 +24,23 @@ class FakeSheets:
     def __init__(self):
         self.saved = []
         self.error = None
+        self.totals = {}  # url -> {categoria: totale}
+        self.charts = {}  # url -> [Chart]
         self.written = threading.Event()
+
+    def current_month(self):
+        return "Dic"
+
+    def month_totals(self, url):
+        if url not in self.totals:
+            raise UserError("manca la scheda")
+        return self.totals[url]
+
+    def list_charts(self, url):
+        return self.charts.get(url, [])
+
+    def chart_image(self, url, chart_id):
+        return next(c.title for c in self.charts[url] if c.id == chart_id), b"PNG"
 
     def add_expense(self, url, expense):
         self.written.set()
@@ -51,10 +68,10 @@ class Chat:
         if name in self.fail_methods:
             raise ConnectionError("rete assente")
         result = True
-        if name in ("sendMessage", "editMessageText"):
+        if name in ("sendMessage", "editMessageText", "sendPhoto"):
             result = {
                 "message_id": self.next_id(), "date": 0,
-                "chat": {"id": 1, "type": "private"}, "text": params["text"],
+                "chat": {"id": 1, "type": "private"}, "text": params.get("text"),
             }
 
         class Response:

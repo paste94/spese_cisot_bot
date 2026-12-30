@@ -17,7 +17,14 @@ Quando una spesa va sul foglio condiviso, il bot avvisa gli altri utenti che usa
 
 Per ricevere gli avvisi ognuno deve aver scritto al bot almeno una volta in privato, anche solo `/start`.
 
-Comandi: `/help` e `/about`.
+| Comando | Risultato |
+| --- | --- |
+| `/mese` | Totale speso nel mese corrente |
+| `/categorie` | Totale del mese diviso per categoria, con le percentuali |
+| `/grafici` | Elenco dei grafici della scheda `Grafici`: tocchi un pulsante e arriva l'immagine |
+| `/help`, `/about` | Guida e informazioni |
+
+`/mese` e `/categorie` mostrano i due fogli separati. Nel personale contano la colonna `Speso reale`, cioè il prezzo già diviso; nel condiviso la colonna `Speso`, con le spese di tutti. Le spese aggiunte dal bot non hanno categoria finché non la scegli nel foglio: fino ad allora compaiono come "Senza categoria".
 
 ## Come deve essere fatto il foglio
 
@@ -37,7 +44,7 @@ Il foglio va condiviso in modifica con l'indirizzo `client_email` che trovi in `
 
 ## Installazione
 
-Serve Python 3.11 o successivo.
+Servono Python 3.11 o successivo e `pdftoppm`, usato per i grafici (`sudo apt install poppler-utils`).
 
 ```bash
 python3 -m venv venv
@@ -108,6 +115,7 @@ Le spese in attesa di risposta sono solo in memoria: un riavvio in quei 30 secon
 | Un utente non riceve gli avvisi | Deve scrivere `/start` al bot e avere lo stesso `SHARED_URL` |
 | "Non sei autorizzato" | `USERNAME` in `users/users.json` |
 | "users.json non è valido" | Virgole, virgolette e parentesi vicino alla riga indicata |
+| "Troppi grafici in poco tempo" | Limite di Google: aspetta un minuto |
 | "Accesso negato al foglio" | Condividi il foglio con l'indirizzo indicato nel messaggio |
 | "Nel foglio manca la scheda" | Crea la scheda del mese |
 | "Non trovo le colonne" | Titoli `Nome`, `Data` e `Speso` nella scheda del mese |

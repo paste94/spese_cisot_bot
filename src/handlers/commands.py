@@ -8,7 +8,10 @@ def register(bot):
             message.chat.id,
             "ℹ️ Per aggiungere una spesa, invia un messaggio nel formato:\n\n"
             "<prezzo> <descrizione> [diviso]\n\n"
-            "Esempi:\n12,50 pizza\n30 spesa diviso",
+            "Esempi:\n12,50 pizza\n30 spesa diviso\n\n"
+            "/mese - quanto hai speso questo mese\n"
+            "/categorie - spese del mese per categoria\n"
+            "/grafici - grafici del foglio",
         )
 
     @bot.message_handler(commands=["about"])

@@ -17,6 +17,8 @@ venv/bin/python -m pytest          # non usa rete, token o fogli veri
 | `src/config.py` | Costanti e percorsi |
 | `src/expense.py` | `Expense` e lettura del messaggio |
 | `src/handlers/expenses.py` | Flusso della spesa, domanda "divisa?", timeout |
+| `src/handlers/reports.py` | `/mese`, `/categorie`, `/grafici` (sola lettura) |
+| `src/charts.py` | Posizione dei grafici e conversione PDF → PNG |
 | `src/handlers/commands.py` | `/help`, `/about` |
 | `src/handlers/common.py` | Autorizzazione ed errori (`guarded`, `best_effort`) |
 | `src/sheets.py` | Unico punto che parla con Google |
@@ -34,6 +36,7 @@ venv/bin/python -m pytest          # non usa rete, token o fogli veri
 - **Notifiche:** solo per spese condivise e solo dopo un salvataggio confermato. Un invio fallito non deve toccare la spesa né gli altri destinatari.
 - **Scrittura sul foglio:** la ricerca della riga libera e la scrittura restano nello stesso lock.
 - **Client Google:** se ne crea uno per operazione, con timeout. Riutilizzarlo causava blocchi sul Raspberry.
+- **Grafici:** l'API non li esporta. Si esporta in PDF la zona di celle sotto il grafico e la si ritaglia con `pdftoppm`. Google limita le esportazioni (429 dopo circa 6 di seguito): una alla volta, mai tutte insieme.
 - **Pulsanti:** `call.message.from_user` è il bot; l'utente è `call.from_user`. `callback_data` ha un limite di 64 byte.
 - **Colonne del foglio:** si trovano dai titoli `Nome`, `Data` e `Speso`, mai da lettere fisse. `Nome` e `Data` esistono anche nella tabella dei guadagni: i tre titoli vanno presi dallo stesso blocco di colonne contigue.
 - **Errori:** `UserError` per quelli previsti. Gli altri vanno nel log e in chat compare solo il tipo.
