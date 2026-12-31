@@ -9,6 +9,7 @@ from telebot.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from errors import UserError
 from expense import Expense, parse_expense
+from handlers.buttons import ExpiredButton
 from handlers.common import best_effort, guarded, notify_users
 from user_store import PERSONAL, SHARED
 
@@ -48,7 +49,8 @@ class ExpenseFlow:
         logger.info("Messaggio da %s: %s", username, message.text)
         expense = parse_expense(message.text)
         if expense.split:
-            self._save(message.chat.id, username, expense)
+            best_effort(self._bot.send_chat_action, message.chat.id, "typing")
+            self._report(message.chat.id, username, expense, *self._write(username, expense))
         else:
             self._ask(message, username, expense)
 
@@ -80,9 +82,8 @@ class ExpenseFlow:
     def on_answer(self, call):
         key = (call.message.chat.id, call.message.message_id)
         pending = self._take(key)
-        best_effort(self._bot.answer_callback_query, call.id)
         if pending is None:
-            raise UserError(
+            raise ExpiredButton(
                 "Questa richiesta non è più attiva. Controlla il foglio e, "
                 "se la spesa manca, inviala di nuovo."
             )
@@ -97,15 +98,24 @@ class ExpenseFlow:
     def _finish(self, key, pending, split, answer):
         chat_id, message_id = key
         expense = replace(pending.expense, split=split)
-        best_effort(
-            self._bot.edit_message_text,
-            f"{QUESTION}\n{expense.description} - {expense.price}€ → {answer}",
-            chat_id=chat_id, message_id=message_id, reply_markup=None,
-        )
-        self._save(chat_id, pending.username, expense)
 
-    def _save(self, chat_id, username, expense):
-        """Salva e comunica l'esito. Non solleva: gira anche nel thread del timer."""
+        def show(status):
+            best_effort(
+                self._bot.edit_message_text,
+                f"{QUESTION}\n{expense.description} - {expense.price}€ → {answer}{status}",
+                chat_id=chat_id, message_id=message_id, reply_markup=None,
+            )
+
+        show("\n⏳ Salvo nel foglio…")
+        result = self._write(pending.username, expense)
+        show("")
+        self._report(chat_id, pending.username, expense, *result)
+
+    def _write(self, username, expense):
+        """(spesa salvata o None, testo dell'esito).
+
+        Non solleva: gira anche nel thread del timer.
+        """
         saved = None
         try:
             # Una sola lettura dell'ora: a Capodanno foglio e scheda devono concordare.
@@ -124,10 +134,14 @@ class ExpenseFlow:
             )
         else:
             text = f"✅ Spesa aggiunta: {expense}"
+        return saved, text
+
+    def _report(self, chat_id, username, expense, saved, text):
         best_effort(self._bot.send_message, chat_id, text)
         if saved and expense.split:
             best_effort(self._notify_others, username, expense)
         if saved:
+            best_effort(self._bot.send_chat_action, chat_id, "typing")
             best_effort(self._category_flow.propose, chat_id, saved)
 
     def _notify_others(self, username, expense):
@@ -139,11 +153,8 @@ class ExpenseFlow:
         notify_users(self._bot, self._chats, self._store.get_sharing_users(username), text)
 
 
-def register(bot, store, sheets, chats, category_flow, timeout):
+def register(bot, buttons, store, sheets, chats, category_flow, timeout):
     flow = ExpenseFlow(bot, store, sheets, chats, category_flow, timeout)
-    guard = guarded(bot, store)
-    bot.register_callback_query_handler(
-        guard(flow.on_answer), func=lambda call: call.data in (SPLIT_YES, SPLIT_NO)
-    )
+    buttons.register(flow.on_answer, lambda data: data in (SPLIT_YES, SPLIT_NO))
     # Accetta qualsiasi testo: va registrato dopo tutti gli altri messaggi.
-    bot.register_message_handler(guard(flow.on_message), func=lambda message: True)
+    bot.register_message_handler(guarded(bot, store)(flow.on_message), func=lambda message: True)

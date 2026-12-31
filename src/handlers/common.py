@@ -11,11 +11,11 @@ logger = logging.getLogger(__name__)
 
 
 def best_effort(func, *args, **kwargs):
-    """Esegue una chiamata Telegram accessoria senza interrompere il flusso."""
+    """Esegue un'operazione accessoria senza interrompere il flusso."""
     try:
         return func(*args, **kwargs)
     except Exception:
-        logger.exception("Chiamata Telegram non riuscita: %s", func.__name__)
+        logger.exception("Operazione accessoria non riuscita: %s", func.__name__)
         return None
 
 

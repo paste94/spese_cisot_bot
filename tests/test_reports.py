@@ -66,8 +66,7 @@ def test_charts_menu_and_image(chat, sheets):
     buttons = [p["reply_markup"] for n, p in chat.calls if n == "sendMessage"]
     assert "chart:p:5" in buttons[0] and "chart:s:9" in buttons[1]
     chat.press("chart:s:9")
-    name, params = chat.calls[-1]
-    assert name == "sendPhoto"
+    params = next(p for name, p in chat.calls if name == "sendPhoto")
     assert params["caption"].startswith("🥧 Quote")
 
 

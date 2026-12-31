@@ -10,7 +10,8 @@ from dataclasses import dataclass
 from telebot.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from errors import UserError
-from handlers.common import best_effort, guarded
+from handlers.buttons import ExpiredButton
+from handlers.common import best_effort
 from sheets import SavedExpense
 
 logger = logging.getLogger(__name__)
@@ -106,12 +107,11 @@ class CategoryFlow:
     # --- Pulsanti ---
 
     def on_button(self, call):
-        best_effort(self._bot.answer_callback_query, call.id)
         key = (call.message.chat.id, call.message.message_id)
         with self._lock:
             request = self._open.get(key)
         if request is None:
-            raise UserError("Questa scelta non è più attiva. Imposta la categoria nel foglio.")
+            raise ExpiredButton("Questa scelta non è più attiva. Imposta la categoria nel foglio.")
 
         if call.data == EDIT:
             self._show(key, *self._category_view(request))
@@ -144,9 +144,7 @@ class CategoryFlow:
         )
 
 
-def register(bot, store, sheets, suggester) -> CategoryFlow:
+def register(bot, buttons, sheets, suggester) -> CategoryFlow:
     flow = CategoryFlow(bot, sheets, suggester)
-    bot.register_callback_query_handler(
-        guarded(bot, store)(flow.on_button), func=lambda call: call.data.startswith(PREFIX)
-    )
+    buttons.register(flow.on_button, lambda data: data.startswith(PREFIX))
     return flow

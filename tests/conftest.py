@@ -116,7 +116,8 @@ class Chat:
 
     def _message(self, text, sender):
         message = {
-            "message_id": self.next_id(), "date": 0, "from": sender,
+            # Con data 0 telebot lo tratterebbe come messaggio non accessibile.
+            "message_id": self.next_id(), "date": 1, "from": sender,
             "chat": {"id": 1, "type": "private"}, "text": text,
         }
         if text.startswith("/"):
@@ -134,6 +135,8 @@ class Chat:
         # Il messaggio con i pulsanti è scritto dal bot, non dall'utente.
         message = self._message("domanda", {"id": 999, "is_bot": True, "first_name": "bot"})
         message["message_id"] = message_id
+        message["reply_markup"] = {
+            "inline_keyboard": [[{"text": "originale", "callback_data": data}]]}
         self._process(callback_query={
             "id": "1", "from": self._user(username), "chat_instance": "1",
             "data": data, "message": message,
@@ -142,6 +145,14 @@ class Chat:
     def sent_to(self, chat_id):
         return [p["text"] for name, p in self.calls
                 if name == "sendMessage" and str(p["chat_id"]) == str(chat_id)]
+
+    def keyboards(self, message_id=1):
+        """Le tastiere mostrate via via sul messaggio (None = tolta)."""
+        return [p.get("reply_markup") for name, p in self.calls
+                if name.startswith("editMessage") and p["message_id"] == message_id]
+
+    def toasts(self):
+        return [p.get("text") for name, p in self.calls if name == "answerCallbackQuery"]
 
     @property
     def replies(self):

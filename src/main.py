@@ -10,11 +10,14 @@ from telebot.types import BotCommand
 
 from chat_registry import ChatRegistry
 from config import (
-    CHATS_FILE, CREDENTIALS_FILE, ENV_FILE, GEMINI_MODEL, SPLIT_TIMEOUT_SECONDS, USERS_FILE,
+    CHATS_FILE, CREDENTIALS_FILE, ENV_FILE, GEMINI_MODEL, REMINDER_FILE,
+    SPLIT_TIMEOUT_SECONDS, USERS_FILE,
 )
 from handlers import categories, commands, expenses, reports, sheet_links
+from handlers.buttons import Buttons
 from handlers.common import best_effort
 from logging_setup import setup_logging
+from reminder import Reminder
 from sheets import Sheets
 from suggester import Suggester
 from user_store import UserStore
@@ -26,7 +29,8 @@ def build_bot(
     token, store, sheets, chats, suggester, timeout=SPLIT_TIMEOUT_SECONDS, **options
 ) -> TeleBot:
     """Crea il bot. telebot usa il primo handler che corrisponde: l'ordine conta."""
-    bot = TeleBot(token, **options)
+    # Con pochi thread i tocchi ripetuti resterebbero in coda invece di essere ignorati.
+    bot = TeleBot(token, **{"num_threads": 4, **options})
 
     def remember_chats(messages):
         """Riceve ogni messaggio, comandi compresi, prima degli handler."""
@@ -37,11 +41,12 @@ def build_bot(
 
     bot.set_update_listener(lambda messages: best_effort(remember_chats, messages))
 
+    buttons = Buttons(bot, store)
     commands.register(bot)
-    reports.register(bot, store, sheets)
-    sheet_links.register(bot, store, sheets, chats)
-    category_flow = categories.register(bot, store, sheets, suggester)
-    expenses.register(bot, store, sheets, chats, category_flow, timeout)
+    reports.register(bot, buttons, store, sheets)
+    sheet_links.register(bot, buttons, store, sheets, chats)
+    category_flow = categories.register(bot, buttons, sheets, suggester)
+    expenses.register(bot, buttons, store, sheets, chats, category_flow, timeout)
 
     @bot.callback_query_handler(func=lambda call: True)
     def expired_button(call):
@@ -61,8 +66,9 @@ def main():
     if not gemini_key:
         logger.warning("GEMINI_API_KEY mancante: categorie senza suggerimento")
 
+    store, chats = UserStore(USERS_FILE), ChatRegistry(CHATS_FILE)
     bot = build_bot(
-        token, UserStore(USERS_FILE), Sheets(CREDENTIALS_FILE), ChatRegistry(CHATS_FILE),
+        token, store, Sheets(CREDENTIALS_FILE), chats,
         Suggester(gemini_key, GEMINI_MODEL),
     )
     best_effort(bot.set_my_commands, [
@@ -73,6 +79,7 @@ def main():
         BotCommand("help", "🆘 Guida rapida"),
         BotCommand("about", "👀 Info sul bot"),
     ])
+    Reminder(bot, store, chats, REMINDER_FILE).start()
     logger.info("Bot avviato")
     bot.infinity_polling(
         timeout=20,

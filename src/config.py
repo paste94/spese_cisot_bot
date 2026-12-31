@@ -7,6 +7,7 @@ ENV_FILE = ROOT / ".env"
 CREDENTIALS_FILE = ROOT / "g-sheet-credentials.json"
 USERS_FILE = ROOT / "users" / "users.json"
 CHATS_FILE = ROOT / "users" / "chats.json"
+REMINDER_FILE = ROOT / "users" / "reminder.json"
 LOG_FILE = ROOT / "log" / "bot.log"
 LOG_DAYS = 7
 

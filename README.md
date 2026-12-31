@@ -39,6 +39,7 @@ Ogni utente ha un foglio personale e uno condiviso per ogni anno. Il bot usa que
 
 - Il foglio condiviso basta impostarlo una volta: vale per tutti quelli che lo usano, e il bot li avvisa.
 - I link degli anni passati restano in `users/users.json`.
+- A dicembre il bot ricorda di farlo a chi non ha ancora impostato i fogli dell'anno dopo: nei giorni 1, 10 e 20, poi ogni giorno dal 27.
 - Se l'anno in corso non ha un foglio, il bot non registra la spesa e lo dice in chat.
 
 ## Come deve essere fatto il foglio
@@ -124,7 +125,7 @@ systemctl --user status telegram-bot
 
 Per tornare indietro: `git switch --detach <versione annotata>` e poi riavvia il servizio.
 
-Il bot crea da solo `users/chats.json`, con gli ID delle chat per gli avvisi. Se lo cancelli, ognuno deve riscrivere al bot.
+Il bot crea da solo `users/chats.json`, con gli ID delle chat per gli avvisi. Se lo cancelli, ognuno deve riscrivere al bot. In `users/reminder.json` annota la data dell'ultimo promemoria.
 
 Le spese in attesa di risposta sono solo in memoria: un riavvio in quei 30 secondi le perde.
 

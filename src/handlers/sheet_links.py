@@ -6,7 +6,7 @@ from datetime import date
 
 from telebot.types import InlineKeyboardButton, InlineKeyboardMarkup
 
-from errors import UserError
+from handlers.buttons import ExpiredButton
 from handlers.common import best_effort, guarded, notify_users
 from user_store import FIELD_NAMES, PERSONAL, SHARED
 
@@ -60,7 +60,6 @@ class SheetLinks:
         )
 
     def on_choice(self, call):
-        best_effort(self._bot.answer_callback_query, call.id)
         key, year = call.data.removeprefix(CHOOSE).split(":")
         request = Request(FIELDS[key], int(year))
         self._waiting[(call.message.chat.id, call.from_user.id)] = request
@@ -103,20 +102,19 @@ class SheetLinks:
         self._waiting.pop(key, None)
 
     def on_answer(self, call):
-        best_effort(self._bot.answer_callback_query, call.id)
         chat_id, message_id = call.message.chat.id, call.message.message_id
-        request = self._to_confirm.pop((chat_id, message_id), None)
+        key = (chat_id, message_id)
+        request = self._to_confirm.get(key)
         if request is None:
-            raise UserError("Richiesta scaduta. Riapri /foglio.")
-        best_effort(
-            self._bot.edit_message_reply_markup, chat_id, message_id, reply_markup=None
-        )
+            raise ExpiredButton("Richiesta scaduta. Riapri /foglio.")
         if call.data == CANCEL:
+            self._close(key)
             self._bot.send_message(chat_id, "Annullato: non ho cambiato nulla.")
             return
 
         username = call.from_user.username
         others = self._store.set_link(username, request.field, request.year, request.url)
+        self._close(key)  # solo ora: se il salvataggio fallisce si può riprovare
         logger.info("%s ha impostato: %s", username, request)
         best_effort(self._bot.send_message, chat_id, f"✅ {request} impostato: {request.title}")
         notify_users(
@@ -124,15 +122,15 @@ class SheetLinks:
             f"{request} impostato da {username}: {request.title}\n{request.url}",
         )
 
+    def _close(self, key):
+        self._to_confirm.pop(key, None)
+        best_effort(self._bot.edit_message_reply_markup, *key, reply_markup=None)
 
-def register(bot, store, sheets, chats):
+
+def register(bot, buttons, store, sheets, chats):
     flow = SheetLinks(bot, store, sheets, chats)
     guard = guarded(bot, store)
     bot.register_message_handler(guard(flow.on_command), commands=["foglio"])
     bot.register_message_handler(guard(flow.on_link), func=flow.is_expected_link)
-    bot.register_callback_query_handler(
-        guard(flow.on_choice), func=lambda call: call.data.startswith(CHOOSE)
-    )
-    bot.register_callback_query_handler(
-        guard(flow.on_answer), func=lambda call: call.data in (CONFIRM, CANCEL)
-    )
+    buttons.register(flow.on_choice, lambda data: data.startswith(CHOOSE), reusable=True)
+    buttons.register(flow.on_answer, lambda data: data in (CONFIRM, CANCEL))

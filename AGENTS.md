@@ -23,6 +23,8 @@ venv/bin/python -m pytest          # non usa rete, token o fogli veri
 | `src/suggester.py` | Suggerimento con Gemini (facoltativo) |
 | `src/charts.py` | Posizione dei grafici e conversione PDF → PNG |
 | `src/handlers/commands.py` | `/help`, `/about` |
+| `src/handlers/buttons.py` | Attesa e blocco dei tocchi ripetuti, per tutti i pulsanti |
+| `src/reminder.py` | Promemoria di dicembre per i fogli nuovi |
 | `src/handlers/common.py` | Autorizzazione ed errori (`guarded`, `best_effort`) |
 | `src/sheets.py` | Unico punto che parla con Google |
 | `src/user_store.py` | Unico punto che legge e scrive `users/users.json`: un link per anno |
@@ -45,7 +47,8 @@ venv/bin/python -m pytest          # non usa rete, token o fogli veri
 - **Categorie:** si scrivono solo dopo una scelta dell'utente e mai sopra una già presente. Vengono dalla scheda `Spese` di ogni foglio (sono diverse tra i fogli), con il testo esatto, spazi compresi. Prima di scrivere si ritrova la riga per contenuto, perché il foglio può essere stato riordinato.
 - **Gemini:** è facoltativo. Se non suggerisce nulla, il motivo va sempre mostrato in chat (`Suggestion.reason`). Un suo errore non deve bloccare né la spesa né la scelta manuale. Inviare solo descrizione e categorie.
 - **Grafici:** l'API non li esporta. Si esporta in PDF la zona di celle sotto il grafico e la si ritaglia con `pdftoppm`. Google limita le esportazioni (429 dopo circa 6 di seguito): una alla volta, mai tutte insieme.
-- **Pulsanti:** `call.message.from_user` è il bot; l'utente è `call.from_user`. `callback_data` ha un limite di 64 byte.
+- **Pulsanti:** si registrano solo con `Buttons.register`, mai direttamente su telebot: è lì che la tastiera diventa "⏳" e i tocchi successivi vengono ignorati. Se la funzione riesce deve aggiornare lei il messaggio (o usare `reusable=True`); per un pulsante senza più effetto solleva `ExpiredButton`.
+- **Dati dei pulsanti:** `call.message.from_user` è il bot; l'utente è `call.from_user`. `callback_data` ha un limite di 64 byte.
 - **Colonne del foglio:** si trovano dai titoli `Nome`, `Data` e `Speso`, mai da lettere fisse. `Nome` e `Data` esistono anche nella tabella dei guadagni: i tre titoli vanno presi dallo stesso blocco di colonne contigue.
 - **Errori:** `UserError` per quelli previsti. Gli altri vanno nel log e in chat compare solo il tipo.
 - **Percorsi:** sempre da `config.ROOT`, mai dalla cartella corrente.

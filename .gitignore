@@ -3,6 +3,7 @@
 g-sheet-credentials.json
 users/users.json
 users/chats.json*
+users/reminder.json
 
 # Log (quelli vecchi possono contenere il token)
 log/

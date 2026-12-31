@@ -65,6 +65,9 @@ class UserStore:
     def is_authorized(self, username) -> bool:
         return username in self._users()
 
+    def get_usernames(self) -> list:
+        return list(self._users())
+
     def get_links(self, username: str, field: str) -> dict:
         """{anno: link} di tutti gli anni."""
         return dict(self._users()[username].get(field, {}))

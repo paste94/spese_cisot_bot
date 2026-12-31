@@ -76,7 +76,6 @@ class Reports:
             self._bot.send_message(message.chat.id, text, reply_markup=markup if charts else None)
 
     def on_chart_button(self, call):
-        best_effort(self._bot.answer_callback_query, call.id, "Preparo il grafico…")
         chat_id = call.message.chat.id
         best_effort(self._bot.send_chat_action, chat_id, "upload_photo")
         key, chart_id = call.data.removeprefix(CHART).split(":")
@@ -86,12 +85,13 @@ class Reports:
         self._bot.send_photo(chat_id, image, caption=f"{title}\n{label}")
 
 
-def register(bot, store, sheets):
+def register(bot, buttons, store, sheets):
     reports = Reports(bot, store, sheets)
     guard = guarded(bot, store)
     bot.register_message_handler(guard(reports.on_month), commands=["mese"])
     bot.register_message_handler(guard(reports.on_categories), commands=["categorie"])
     bot.register_message_handler(guard(reports.on_charts), commands=["grafici"])
-    bot.register_callback_query_handler(
-        guard(reports.on_chart_button), func=lambda call: call.data.startswith(CHART)
+    buttons.register(
+        reports.on_chart_button, lambda data: data.startswith(CHART),
+        waiting="⏳ Preparo il grafico…", reusable=True,
     )
