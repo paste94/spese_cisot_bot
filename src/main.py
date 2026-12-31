@@ -9,17 +9,22 @@ from telebot import TeleBot
 from telebot.types import BotCommand
 
 from chat_registry import ChatRegistry
-from config import CHATS_FILE, CREDENTIALS_FILE, ENV_FILE, SPLIT_TIMEOUT_SECONDS, USERS_FILE
-from handlers import commands, expenses, reports, sheet_links
+from config import (
+    CHATS_FILE, CREDENTIALS_FILE, ENV_FILE, GEMINI_MODEL, SPLIT_TIMEOUT_SECONDS, USERS_FILE,
+)
+from handlers import categories, commands, expenses, reports, sheet_links
 from handlers.common import best_effort
 from logging_setup import setup_logging
 from sheets import Sheets
+from suggester import Suggester
 from user_store import UserStore
 
 logger = logging.getLogger(__name__)
 
 
-def build_bot(token, store, sheets, chats, timeout=SPLIT_TIMEOUT_SECONDS, **options) -> TeleBot:
+def build_bot(
+    token, store, sheets, chats, suggester, timeout=SPLIT_TIMEOUT_SECONDS, **options
+) -> TeleBot:
     """Crea il bot. telebot usa il primo handler che corrisponde: l'ordine conta."""
     bot = TeleBot(token, **options)
 
@@ -35,7 +40,8 @@ def build_bot(token, store, sheets, chats, timeout=SPLIT_TIMEOUT_SECONDS, **opti
     commands.register(bot)
     reports.register(bot, store, sheets)
     sheet_links.register(bot, store, sheets, chats)
-    expenses.register(bot, store, sheets, chats, timeout)
+    category_flow = categories.register(bot, store, sheets, suggester)
+    expenses.register(bot, store, sheets, chats, category_flow, timeout)
 
     @bot.callback_query_handler(func=lambda call: True)
     def expired_button(call):
@@ -50,10 +56,14 @@ def main():
     token = os.getenv("TELEGRAM_BOT_TOKEN")
     if not token:
         sys.exit(f"TELEGRAM_BOT_TOKEN mancante in {ENV_FILE}")
-    setup_logging(token)
+    gemini_key = os.getenv("GEMINI_API_KEY")
+    setup_logging(token, gemini_key)
+    if not gemini_key:
+        logger.warning("GEMINI_API_KEY mancante: categorie senza suggerimento")
 
     bot = build_bot(
-        token, UserStore(USERS_FILE), Sheets(CREDENTIALS_FILE), ChatRegistry(CHATS_FILE)
+        token, UserStore(USERS_FILE), Sheets(CREDENTIALS_FILE), ChatRegistry(CHATS_FILE),
+        Suggester(gemini_key, GEMINI_MODEL),
     )
     best_effort(bot.set_my_commands, [
         BotCommand("mese", "💰 Quanto ho speso questo mese"),

@@ -12,6 +12,9 @@ LOG_DAYS = 7
 
 SCOPES = ["https://www.googleapis.com/auth/spreadsheets"]
 
+# Modello usato per suggerire la categoria (piano gratuito di Gemini).
+GEMINI_MODEL = "gemini-3.5-flash-lite"
+
 # Secondi di attesa per la risposta a "divisa?" prima di salvare come personale.
 SPLIT_TIMEOUT_SECONDS = 30
 

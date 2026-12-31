@@ -9,22 +9,25 @@ from config import LOG_DAYS, LOG_FILE
 
 
 class RedactingFormatter(logging.Formatter):
-    """Nasconde il token ovunque compaia, stacktrace compresi."""
+    """Nasconde token e chiavi ovunque compaiano, stacktrace compresi."""
 
-    def __init__(self, secret: str):
+    def __init__(self, *secrets):
         super().__init__(
             "%(asctime)s [%(levelname)s] %(name)s.%(funcName)s: %(message)s",
             datefmt="%Y-%m-%d %H:%M:%S",
         )
-        self._secret = secret
+        self._secrets = [secret for secret in secrets if secret]
 
     def format(self, record):
-        return super().format(record).replace(self._secret, "<TOKEN>")
+        text = super().format(record)
+        for secret in self._secrets:
+            text = text.replace(secret, "<TOKEN>")
+        return text
 
 
-def setup_logging(token: str) -> None:
+def setup_logging(*secrets) -> None:
     LOG_FILE.parent.mkdir(exist_ok=True)
-    formatter = RedactingFormatter(token)
+    formatter = RedactingFormatter(*secrets)
     handlers = [
         TimedRotatingFileHandler(
             LOG_FILE, when="midnight", backupCount=LOG_DAYS, encoding="utf-8"

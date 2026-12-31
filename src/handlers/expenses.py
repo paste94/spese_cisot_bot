@@ -33,11 +33,12 @@ class ExpenseFlow:
     così non si perde e non si scrive due volte. L'attesa è solo in memoria.
     """
 
-    def __init__(self, bot, store, sheets, chats, timeout: float):
+    def __init__(self, bot, store, sheets, chats, category_flow, timeout: float):
         self._bot = bot
         self._store = store
         self._sheets = sheets
         self._chats = chats
+        self._category_flow = category_flow
         self._timeout = timeout
         self._pending = {}  # (chat_id, message_id della domanda) -> Pending
         self._lock = threading.Lock()
@@ -105,12 +106,12 @@ class ExpenseFlow:
 
     def _save(self, chat_id, username, expense):
         """Salva e comunica l'esito. Non solleva: gira anche nel thread del timer."""
-        saved = False
+        saved = None
         try:
             # Una sola lettura dell'ora: a Capodanno foglio e scheda devono concordare.
             now = datetime.now()
             url = self._store.get_link(username, SHARED if expense.split else PERSONAL, now.year)
-            self._sheets.add_expense(url, expense, now)
+            saved = self._sheets.add_expense(url, expense, now)
         except UserError as e:
             logger.warning("Spesa di %s non salvata: %s", username, e)
             text = f"❌ Spesa NON salvata: {expense}\n{e}"
@@ -123,10 +124,11 @@ class ExpenseFlow:
             )
         else:
             text = f"✅ Spesa aggiunta: {expense}"
-            saved = True
         best_effort(self._bot.send_message, chat_id, text)
         if saved and expense.split:
             best_effort(self._notify_others, username, expense)
+        if saved:
+            best_effort(self._category_flow.propose, chat_id, saved)
 
     def _notify_others(self, username, expense):
         """Avvisa chi usa lo stesso foglio condiviso."""
@@ -137,8 +139,8 @@ class ExpenseFlow:
         notify_users(self._bot, self._chats, self._store.get_sharing_users(username), text)
 
 
-def register(bot, store, sheets, chats, timeout):
-    flow = ExpenseFlow(bot, store, sheets, chats, timeout)
+def register(bot, store, sheets, chats, category_flow, timeout):
+    flow = ExpenseFlow(bot, store, sheets, chats, category_flow, timeout)
     guard = guarded(bot, store)
     bot.register_callback_query_handler(
         guard(flow.on_answer), func=lambda call: call.data in (SPLIT_YES, SPLIT_NO)

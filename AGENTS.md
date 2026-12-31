@@ -19,6 +19,8 @@ venv/bin/python -m pytest          # non usa rete, token o fogli veri
 | `src/handlers/expenses.py` | Flusso della spesa, domanda "divisa?", timeout |
 | `src/handlers/reports.py` | `/mese`, `/categorie`, `/grafici` (sola lettura) |
 | `src/handlers/sheet_links.py` | `/foglio`: imposta il foglio di un anno |
+| `src/handlers/categories.py` | Proposta e scelta della categoria dopo il salvataggio |
+| `src/suggester.py` | Suggerimento con Gemini (facoltativo) |
 | `src/charts.py` | Posizione dei grafici e conversione PDF → PNG |
 | `src/handlers/commands.py` | `/help`, `/about` |
 | `src/handlers/common.py` | Autorizzazione ed errori (`guarded`, `best_effort`) |
@@ -40,6 +42,8 @@ venv/bin/python -m pytest          # non usa rete, token o fogli veri
 - **Foglio condiviso:** cambiarlo lo cambia per tutti quelli che lo usano.
 - **Scrittura sul foglio:** la ricerca della riga libera e la scrittura restano nello stesso lock.
 - **Client Google:** se ne crea uno per operazione, con timeout. Riutilizzarlo causava blocchi sul Raspberry.
+- **Categorie:** si scrivono solo dopo una scelta dell'utente e mai sopra una già presente. Vengono dalla scheda `Spese` di ogni foglio (sono diverse tra i fogli), con il testo esatto, spazi compresi. Prima di scrivere si ritrova la riga per contenuto, perché il foglio può essere stato riordinato.
+- **Gemini:** è facoltativo. Un suo errore non deve bloccare né la spesa né la scelta manuale. Inviare solo descrizione e categorie.
 - **Grafici:** l'API non li esporta. Si esporta in PDF la zona di celle sotto il grafico e la si ritaglia con `pdftoppm`. Google limita le esportazioni (429 dopo circa 6 di seguito): una alla volta, mai tutte insieme.
 - **Pulsanti:** `call.message.from_user` è il bot; l'utente è `call.from_user`. `callback_data` ha un limite di 64 byte.
 - **Colonne del foglio:** si trovano dai titoli `Nome`, `Data` e `Speso`, mai da lettere fisse. `Nome` e `Data` esistono anche nella tabella dei guadagni: i tre titoli vanno presi dallo stesso blocco di colonne contigue.

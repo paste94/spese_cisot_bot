@@ -13,6 +13,8 @@ Scrivi al bot `<prezzo> <descrizione> [diviso]`:
 
 Al posto di `diviso` funzionano anche `divisa`, `div`, `condiviso`, `condivisa`, `split`, `splittato` e `splittata`, sempre in fondo al messaggio.
 
+Dopo il salvataggio il bot propone categoria e sottocategoria, scelte da Gemini tra quelle del tuo foglio. Puoi confermare, cambiarle con i pulsanti o lasciarle vuote: senza una tua scelta non scrive nulla. Se Gemini non risponde, mostra direttamente l'elenco.
+
 Quando una spesa va sul foglio condiviso, il bot avvisa gli altri utenti che usano lo stesso foglio, con chi l'ha aggiunta, descrizione e prezzo. Le spese personali non vengono notificate.
 
 Per ricevere gli avvisi ognuno deve aver scritto al bot almeno una volta in privato, anche solo `/start`.
@@ -25,7 +27,7 @@ Per ricevere gli avvisi ognuno deve aver scritto al bot almeno una volta in priv
 | `/foglio` | Mostra i fogli di ogni anno e ne imposta uno nuovo |
 | `/help`, `/about` | Guida e informazioni |
 
-`/mese` e `/categorie` mostrano i due fogli separati. Nel personale contano la colonna `Speso reale`, cioè il prezzo già diviso; nel condiviso la colonna `Speso`, con le spese di tutti. Le spese aggiunte dal bot non hanno categoria finché non la scegli nel foglio: fino ad allora compaiono come "Senza categoria".
+`/mese` e `/categorie` mostrano i due fogli separati. Nel personale contano la colonna `Speso reale`, cioè il prezzo già diviso; nel condiviso la colonna `Speso`, con le spese di tutti. Le spese a cui non hai dato una categoria compaiono come "Senza categoria".
 
 ## Cambio d'anno
 
@@ -53,6 +55,11 @@ Serve una scheda per ogni mese: `Gen`, `Feb`, `Mar`, `Apr`, `Mag`, `Giu`, `Lug`,
 - Altre tabelle affiancate, come quella dei guadagni, vanno separate da una colonna vuota.
 - La spesa va nella prima riga sotto i titoli in cui queste tre celle sono vuote.
 
+Per le categorie servono anche:
+
+- le colonne `Categoria` e `Sotto Categoria` nella tabella delle spese;
+- la scheda `Spese`, con le categorie in colonna A e le loro sottocategorie nelle righe sotto, in colonna B. Per aggiungerne una basta scriverla lì.
+
 Il foglio va condiviso in modifica con l'indirizzo `client_email` che trovi in `g-sheet-credentials.json`.
 
 ## Installazione
@@ -65,6 +72,8 @@ venv/bin/pip install -r requirements.txt
 cp .env.example .env                              # inserisci il token di BotFather
 cp users/users.json.example users/users.json      # inserisci utenti e fogli
 ```
+
+Per i suggerimenti crea una chiave gratuita su [Google AI Studio](https://aistudio.google.com/apikey), scrivila in `.env` come `GEMINI_API_KEY` e riavvia il bot. A Google arrivano la descrizione della spesa e l'elenco delle categorie, non il prezzo né il tuo nome. Senza chiave il bot funziona lo stesso: la categoria si sceglie dai pulsanti.
 
 Copia nella cartella principale anche `g-sheet-credentials.json`, la chiave del service account Google.
 
@@ -131,6 +140,7 @@ Le spese in attesa di risposta sono solo in memoria: un riavvio in quei 30 secon
 | "users.json non è valido" | Virgole, virgolette e parentesi vicino alla riga indicata |
 | "Troppi grafici in poco tempo" | Limite di Google: aspetta un minuto |
 | "Il foglio … non è ancora impostato" | Imposta il foglio di quest'anno con `/foglio` e reinvia la spesa |
+| Il bot non suggerisce la categoria | `GEMINI_API_KEY` in `.env` e le righe "Gemini" nei log |
 | "Accesso negato al foglio" o "in sola lettura" | Condividi il foglio con l'indirizzo indicato nel messaggio |
 | "Nel foglio manca la scheda" | Crea la scheda del mese |
 | "Non trovo le colonne" | Titoli `Nome`, `Data` e `Speso` nella scheda del mese |

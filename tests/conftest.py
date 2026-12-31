@@ -11,6 +11,7 @@ from telebot.types import Update
 from chat_registry import ChatRegistry
 from errors import UserError
 from main import build_bot
+from sheets import SavedExpense
 from user_store import UserStore
 
 
@@ -27,6 +28,8 @@ class FakeSheets:
         self.saved = []
         self.error = None
         self.problems = []
+        self.categories = {}  # vuoto: nessuna domanda sulla categoria
+        self.tagged = []
         self.totals = {}  # url -> {categoria: totale}
         self.charts = {}  # url -> [Chart]
         self.written = threading.Event()
@@ -55,6 +58,22 @@ class FakeSheets:
         if self.error:
             raise self.error
         self.saved.append((url, expense))
+        return SavedExpense(url, "Dic", 3, when.day, expense)
+
+    def get_categories(self, url):
+        return self.categories
+
+    def set_category(self, saved, category, subcategory):
+        if self.error:
+            raise self.error
+        self.tagged.append((saved.expense.description, category, subcategory))
+
+
+class FakeSuggester:
+    answer = None
+
+    def suggest(self, description, categories):
+        return self.answer
 
 
 class Chat:
@@ -155,11 +174,16 @@ def chats(tmp_path):
 
 
 @pytest.fixture
-def make_chat(store, sheets, chats, monkeypatch):
+def suggester():
+    return FakeSuggester()
+
+
+@pytest.fixture
+def make_chat(store, sheets, chats, suggester, monkeypatch):
     def make(timeout=60):
         chat = Chat()
         monkeypatch.setattr(apihelper, "CUSTOM_REQUEST_SENDER", chat.fake_request)
-        chat.bot = build_bot("1:test", store, sheets, chats, timeout=timeout, threaded=False)
+        chat.bot = build_bot("1:test", store, sheets, chats, suggester, timeout=timeout, threaded=False)
         return chat
     return make
 
