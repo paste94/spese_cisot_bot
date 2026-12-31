@@ -67,7 +67,7 @@ class CategoryFlow:
             text, markup = self._suggestion_view(request)
         else:
             text, markup = self._category_view(request)
-            text = f"ℹ️ Nessun suggerimento: {suggestion.reason}.\n\n{text}"
+            text = f"ℹ️ Nessun suggerimento: {suggestion.reason}\n\n{text}"
         sent = self._bot.send_message(chat_id, text, reply_markup=markup)
         with self._lock:
             self._open[(chat_id, sent.message_id)] = request

@@ -1,14 +1,15 @@
 import json
 import os
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import gspread
 import pytest
-import requests
 from conftest import PERSONAL, YEAR, sheet_url
 
 from errors import UserError
 from expense import Expense
+from llm_gateway import Answer, LLMError
 from sheets import SavedExpense, Sheets, parse_categories
 from suggester import Suggester, Suggestion
 
@@ -61,7 +62,7 @@ def test_without_suggestion_shows_categories(chat, sheets):
     sheets.categories = CATEGORIES
     chat.write("30 boh diviso")
     assert chat.replies[-1] == (
-        "ℹ️ Nessun suggerimento: motivo di prova.\n\n🏷 boh - 30.0€\nScegli la categoria:")
+        "ℹ️ Nessun suggerimento: motivo di prova\n\n🏷 boh - 30.0€\nScegli la categoria:")
     question = chat._id
     chat.press("cat:c:0", question)
     chat.press("cat:s:0:0", question)
@@ -176,54 +177,30 @@ def test_set_category_never_guesses_or_overwrites(worksheet, rows, reason):
     worksheet.batch_update.assert_not_called()
 
 
-def gemini(monkeypatch, text=None, status=200, error=None):
-    calls = []
-
-    def post(url, **kwargs):
-        calls.append((url, kwargs))
-        if error:
-            raise error
-        response = requests.Response()
-        response.status_code = status
-        response._content = json.dumps(
-            {"candidates": [{"content": {"parts": [{"text": text}]}}]} if text else {}
-        ).encode()
-        return response
-
-    monkeypatch.setattr(requests, "post", post)
-    return calls
-
-
-@pytest.mark.parametrize("answer, expected", [
-    ("Piacere > P - Bar\n", ("Piacere", "P - Bar")),
+@pytest.mark.parametrize("text, expected", [
+    ("Piacere > P - Bar", ("Piacere", "P - Bar")),
     ("Obbligate > O - Spesa", ("Obbligate", "O - Spesa ")),  # conserva il testo del foglio
 ])
-def test_suggester_returns_a_known_category(monkeypatch, answer, expected):
-    calls = gemini(monkeypatch, answer)
-    assert Suggester("CHIAVE", "modello").suggest("caffè", CATEGORIES) == Suggestion(expected)
-    url, kwargs = calls[0]
-    assert "CHIAVE" not in url and kwargs["headers"] == {"x-goog-api-key": "CHIAVE"}
-    assert kwargs["json"]["contents"][0]["parts"][0]["text"] == "Spesa: caffè"
+def test_suggester_returns_a_known_category(text, expected):
+    asked = []
+    gateway = SimpleNamespace(ask=lambda *args: asked.append(args) or Answer(text, "m"))
+    assert Suggester(gateway).suggest("caffè", CATEGORIES) == Suggestion(expected)
+    prompt, message = asked[0]
+    assert "Piacere > P - Cibo" in prompt and message == "Spesa: caffè"
 
 
-@pytest.mark.parametrize("reply, reason", [
-    ({"text": "NON SO"}, "non ha capito"),
-    ({"text": "Inventata > X"}, "non è in questo foglio"),
-    ({}, "vuota o illeggibile"),
-    ({"status": 400}, "GEMINI_API_KEY"), ({"status": 403}, "GEMINI_API_KEY"),
-    ({"status": 404}, "modello"), ({"status": 429}, "limite"), ({"status": 503}, "non disponibile"),
-    ({"error": requests.ReadTimeout()}, "in tempo"),
-    ({"error": requests.ConnectTimeout()}, "in tempo"),
-    ({"error": requests.ConnectionError()}, "connessione"),
+@pytest.mark.parametrize("text, reason", [
+    ("NON SO", "non ha capito"), ("Inventata > X", "non è in questo foglio"),
 ])
-def test_suggester_explains_why_not(monkeypatch, reply, reason):
-    gemini(monkeypatch, **reply)
-    result = Suggester("CHIAVE", "modello").suggest("caffè", CATEGORIES)
-    assert result.choice is None
-    assert reason in result.reason
+def test_suggester_explains_why_not(text, reason):
+    gateway = SimpleNamespace(ask=lambda *args: Answer(text, "m"))
+    result = Suggester(gateway).suggest("caffè", CATEGORIES)
+    assert result.choice is None and reason in result.reason
 
 
-def test_suggester_without_key_makes_no_request(monkeypatch):
-    calls = gemini(monkeypatch, "Piacere > P - Bar")
-    assert "riavviato" in Suggester("", "modello").suggest("caffè", CATEGORIES).reason
-    assert calls == []
+def test_suggester_passes_on_the_gateway_reason():
+    def ask(*args):
+        raise LLMError("sovraccarico")
+
+    result = Suggester(SimpleNamespace(ask=ask)).suggest("caffè", CATEGORIES)
+    assert result == Suggestion(reason="sovraccarico")

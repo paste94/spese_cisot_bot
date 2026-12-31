@@ -10,12 +10,13 @@ from telebot.types import BotCommand
 
 from chat_registry import ChatRegistry
 from config import (
-    CHATS_FILE, CREDENTIALS_FILE, ENV_FILE, GEMINI_MODEL, REMINDER_FILE,
+    CHATS_FILE, CREDENTIALS_FILE, ENV_FILE, REMINDER_FILE,
     SPLIT_TIMEOUT_SECONDS, USERS_FILE,
 )
 from handlers import categories, commands, expenses, reports, sheet_links
 from handlers.buttons import Buttons
 from handlers.common import best_effort
+from llm_gateway import LLMGateway, LLMSettings
 from logging_setup import setup_logging
 from reminder import Reminder
 from sheets import Sheets
@@ -61,15 +62,17 @@ def main():
     token = os.getenv("TELEGRAM_BOT_TOKEN")
     if not token:
         sys.exit(f"TELEGRAM_BOT_TOKEN mancante in {ENV_FILE}")
-    gemini_key = os.getenv("GEMINI_API_KEY")
-    setup_logging(token, gemini_key)
-    if not gemini_key:
-        logger.warning("GEMINI_API_KEY mancante: categorie senza suggerimento")
+    llm = LLMSettings.from_env(os.environ)
+    setup_logging(token, llm.api_key)
+    if llm.api_key:
+        logger.info("Modelli AI, in ordine: %s", ", ".join(llm.models))
+    else:
+        logger.warning("LLM_API_KEY mancante: categorie senza suggerimento")
 
     store, chats = UserStore(USERS_FILE), ChatRegistry(CHATS_FILE)
     bot = build_bot(
         token, store, Sheets(CREDENTIALS_FILE), chats,
-        Suggester(gemini_key, GEMINI_MODEL),
+        Suggester(LLMGateway(llm)),
     )
     best_effort(bot.set_my_commands, [
         BotCommand("mese", "💰 Quanto ho speso questo mese"),

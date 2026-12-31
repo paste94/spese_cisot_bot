@@ -13,7 +13,7 @@ Scrivi al bot `<prezzo> <descrizione> [diviso]`:
 
 Al posto di `diviso` funzionano anche `divisa`, `div`, `condiviso`, `condivisa`, `split`, `splittato` e `splittata`, sempre in fondo al messaggio.
 
-Dopo il salvataggio il bot propone categoria e sottocategoria, scelte da Gemini tra quelle del tuo foglio. Puoi confermare, cambiarle con i pulsanti o lasciarle vuote: senza una tua scelta non scrive nulla. Se il suggerimento manca, il bot ne scrive il motivo e mostra direttamente l'elenco.
+Dopo il salvataggio il bot propone categoria e sottocategoria, scelte da un modello AI tra quelle del tuo foglio. Puoi confermare, cambiarle con i pulsanti o lasciarle vuote: senza una tua scelta non scrive nulla. Se il suggerimento manca, il bot ne scrive il motivo e mostra direttamente l'elenco.
 
 Quando una spesa va sul foglio condiviso, il bot avvisa gli altri utenti che usano lo stesso foglio, con chi l'ha aggiunta, descrizione e prezzo. Le spese personali non vengono notificate.
 
@@ -74,7 +74,22 @@ cp .env.example .env                              # inserisci il token di BotFat
 cp users/users.json.example users/users.json      # inserisci utenti e fogli
 ```
 
-Per i suggerimenti crea una chiave gratuita su [Google AI Studio](https://aistudio.google.com/apikey), scrivila in `.env` come `GEMINI_API_KEY` e riavvia il bot. A Google arrivano la descrizione della spesa e l'elenco delle categorie, non il prezzo né il tuo nome. Senza chiave il bot funziona lo stesso: la categoria si sceglie dai pulsanti.
+### Modello AI per le categorie
+
+Le impostazioni stanno in `.env` e valgono dopo un riavvio del bot:
+
+| Variabile | Significato |
+| --- | --- |
+| `LLM_API_KEY` | Chiave del fornitore. Per Gemini è gratuita su [Google AI Studio](https://aistudio.google.com/apikey) |
+| `LLM_MODELS` | Modelli da provare in ordine, separati da virgola |
+| `LLM_BASE_URL` | Indirizzo dell'API, in stile OpenAI |
+| `LLM_TIMEOUT_SECONDS` | Attesa massima per ogni modello |
+
+Solo la chiave è necessaria: per le altre c'è un valore predefinito. Se un modello è sovraccarico, ha finito le richieste gratuite o non esiste più, il bot prova il successivo. Per cambiare fornitore si modificano chiave, modelli e indirizzo: gli esempi sono in `.env.example`.
+
+Al fornitore arrivano la descrizione della spesa e l'elenco delle categorie, non il prezzo né il tuo nome. Senza chiave il bot funziona lo stesso: la categoria si sceglie dai pulsanti.
+
+### Credenziali e utenti
 
 Copia nella cartella principale anche `g-sheet-credentials.json`, la chiave del service account Google.
 

@@ -20,7 +20,8 @@ venv/bin/python -m pytest          # non usa rete, token o fogli veri
 | `src/handlers/reports.py` | `/mese`, `/categorie`, `/grafici` (sola lettura) |
 | `src/handlers/sheet_links.py` | `/foglio`: imposta il foglio di un anno |
 | `src/handlers/categories.py` | Proposta e scelta della categoria dopo il salvataggio |
-| `src/suggester.py` | Suggerimento con Gemini (facoltativo) |
+| `src/suggester.py` | Prompt e controllo del suggerimento di categoria |
+| `src/llm_gateway.py` | Unico punto che parla con un modello AI: impostazioni `LLM_*` e passaggio al modello successivo |
 | `src/charts.py` | Posizione dei grafici e conversione PDF → PNG |
 | `src/handlers/commands.py` | `/help`, `/about` |
 | `src/handlers/buttons.py` | Attesa e blocco dei tocchi ripetuti, per tutti i pulsanti |
@@ -45,7 +46,7 @@ venv/bin/python -m pytest          # non usa rete, token o fogli veri
 - **Scrittura sul foglio:** la ricerca della riga libera e la scrittura restano nello stesso lock.
 - **Client Google:** se ne crea uno per operazione, con timeout. Riutilizzarlo causava blocchi sul Raspberry.
 - **Categorie:** si scrivono solo dopo una scelta dell'utente e mai sopra una già presente. Vengono dalla scheda `Spese` di ogni foglio (sono diverse tra i fogli), con il testo esatto, spazi compresi. Prima di scrivere si ritrova la riga per contenuto, perché il foglio può essere stato riordinato.
-- **Gemini:** è facoltativo. Se non suggerisce nulla, il motivo va sempre mostrato in chat (`Suggestion.reason`). Un suo errore non deve bloccare né la spesa né la scelta manuale. Inviare solo descrizione e categorie.
+- **Modello AI:** è facoltativo. Fornitore e modelli si cambiano solo dal `.env`, mai nel codice che lo usa. Se non suggerisce nulla, il motivo va sempre mostrato in chat (`Suggestion.reason`). Un suo errore non deve bloccare né la spesa né la scelta manuale. Inviare solo descrizione e categorie.
 - **Grafici:** l'API non li esporta. Si esporta in PDF la zona di celle sotto il grafico e la si ritaglia con `pdftoppm`. Google limita le esportazioni (429 dopo circa 6 di seguito): una alla volta, mai tutte insieme.
 - **Pulsanti:** si registrano solo con `Buttons.register`, mai direttamente su telebot: è lì che la tastiera diventa "⏳" e i tocchi successivi vengono ignorati. Se la funzione riesce deve aggiornare lei il messaggio (o usare `reusable=True`); per un pulsante senza più effetto solleva `ExpiredButton`.
 - **Dati dei pulsanti:** `call.message.from_user` è il bot; l'utente è `call.from_user`. `callback_data` ha un limite di 64 byte.
@@ -55,7 +56,8 @@ venv/bin/python -m pytest          # non usa rete, token o fogli veri
 
 ## Limiti di sicurezza
 
-- Non leggere a schermo né committare `.env`, `g-sheet-credentials.json`, `users/users.json`, `users/chats.json` e i log. I vecchi `bot.log*` contengono il token.
+- **Non aprire mai il `.env` reale**, né in locale né sul Raspberry: niente `cat`, `grep`, copie o script di prova che lo caricano. Lo modifica solo il proprietario; per nuove variabili si aggiorna `.env.example`. Lo legge soltanto il bot in esecuzione.
+- Non leggere a schermo né committare `g-sheet-credentials.json`, `users/users.json`, `users/chats.json` e i log. I vecchi `bot.log*` contengono il token.
 - Non lasciare `urllib3` a livello DEBUG: scrive il token nei log.
 - Non avviare il bot in locale mentre gira in produzione (errore 409).
 - Non scrivere sui fogli veri per fare prove.
