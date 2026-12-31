@@ -25,7 +25,7 @@ def pending_ids(monkeypatch):
 def test_split_word_goes_to_shared_sheet(chat, sheets):
     chat.write("30 spesa diviso")
     assert sheets.saved == [(SHARED, Expense(30, "spesa", True))]
-    assert chat.replies == ["✅ Spesa aggiunta: spesa - 30.0€ CONDIVISO"]
+    assert chat.expense_replies == ["✅ Spesa aggiunta: spesa - 30.0€ CONDIVISO"]
 
 
 @pytest.mark.parametrize("answer, url, split", [

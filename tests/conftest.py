@@ -12,6 +12,7 @@ from chat_registry import ChatRegistry
 from errors import UserError
 from main import build_bot
 from sheets import SavedExpense
+from suggester import Suggestion
 from user_store import UserStore
 
 
@@ -28,7 +29,7 @@ class FakeSheets:
         self.saved = []
         self.error = None
         self.problems = []
-        self.categories = {}  # vuoto: nessuna domanda sulla categoria
+        self.categories = {"Piacere": ["P - Bar"]}
         self.tagged = []
         self.totals = {}  # url -> {categoria: totale}
         self.charts = {}  # url -> [Chart]
@@ -73,7 +74,7 @@ class FakeSuggester:
     answer = None
 
     def suggest(self, description, categories):
-        return self.answer
+        return Suggestion(self.answer, "" if self.answer else "motivo di prova")
 
 
 class Chat:
@@ -145,6 +146,11 @@ class Chat:
     @property
     def replies(self):
         return [p["text"] for name, p in self.calls if name == "sendMessage"]
+
+    @property
+    def expense_replies(self):
+        """Le risposte senza le proposte di categoria."""
+        return [text for text in self.replies if "🏷" not in text]
 
 
 @pytest.fixture

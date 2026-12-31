@@ -18,7 +18,7 @@ def test_shared_expense_notifies_only_same_sheet(known, chat):
     chat.write("30 spesa diviso")
     assert chat.sent_to(22) == [NOTICE]
     assert chat.sent_to(33) == []
-    assert chat.sent_to(1) == ["✅ Spesa aggiunta: spesa - 30.0€ CONDIVISO"]
+    assert chat.expense_replies == ["✅ Spesa aggiunta: spesa - 30.0€ CONDIVISO", NOTICE]
 
 
 def test_works_in_the_other_direction(known, chat):
@@ -45,7 +45,7 @@ def test_no_notice_if_not_saved(known, chat, sheets):
 def test_unknown_chat_does_not_affect_expense(chat, sheets):
     chat.write("30 spesa diviso")
     assert len(sheets.saved) == 1
-    assert len(chat.replies) == 1
+    assert len(chat.expense_replies) == 1
 
 
 def test_failed_notice_does_not_affect_expense(known, chat, sheets, monkeypatch):
@@ -59,7 +59,7 @@ def test_failed_notice_does_not_affect_expense(known, chat, sheets, monkeypatch)
     monkeypatch.setattr(chat.bot, "send_message", send_message)
     chat.write("30 spesa diviso")
     assert len(sheets.saved) == 1
-    assert chat.replies == ["✅ Spesa aggiunta: spesa - 30.0€ CONDIVISO"]
+    assert chat.expense_replies == ["✅ Spesa aggiunta: spesa - 30.0€ CONDIVISO"]
 
 
 def test_any_message_registers_authorized_users_only(chat, chats):

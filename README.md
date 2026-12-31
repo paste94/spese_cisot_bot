@@ -13,7 +13,7 @@ Scrivi al bot `<prezzo> <descrizione> [diviso]`:
 
 Al posto di `diviso` funzionano anche `divisa`, `div`, `condiviso`, `condivisa`, `split`, `splittato` e `splittata`, sempre in fondo al messaggio.
 
-Dopo il salvataggio il bot propone categoria e sottocategoria, scelte da Gemini tra quelle del tuo foglio. Puoi confermare, cambiarle con i pulsanti o lasciarle vuote: senza una tua scelta non scrive nulla. Se Gemini non risponde, mostra direttamente l'elenco.
+Dopo il salvataggio il bot propone categoria e sottocategoria, scelte da Gemini tra quelle del tuo foglio. Puoi confermare, cambiarle con i pulsanti o lasciarle vuote: senza una tua scelta non scrive nulla. Se il suggerimento manca, il bot ne scrive il motivo e mostra direttamente l'elenco.
 
 Quando una spesa va sul foglio condiviso, il bot avvisa gli altri utenti che usano lo stesso foglio, con chi l'ha aggiunta, descrizione e prezzo. Le spese personali non vengono notificate.
 
@@ -140,7 +140,7 @@ Le spese in attesa di risposta sono solo in memoria: un riavvio in quei 30 secon
 | "users.json non è valido" | Virgole, virgolette e parentesi vicino alla riga indicata |
 | "Troppi grafici in poco tempo" | Limite di Google: aspetta un minuto |
 | "Il foglio … non è ancora impostato" | Imposta il foglio di quest'anno con `/foglio` e reinvia la spesa |
-| Il bot non suggerisce la categoria | `GEMINI_API_KEY` in `.env` e le righe "Gemini" nei log |
+| "Nessun suggerimento: …" | Il motivo è nel messaggio. Dopo una modifica al `.env` serve un riavvio |
 | "Accesso negato al foglio" o "in sola lettura" | Condividi il foglio con l'indirizzo indicato nel messaggio |
 | "Nel foglio manca la scheda" | Crea la scheda del mese |
 | "Non trovo le colonne" | Titoli `Nome`, `Data` e `Speso` nella scheda del mese |

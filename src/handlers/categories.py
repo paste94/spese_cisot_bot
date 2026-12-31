@@ -49,13 +49,24 @@ class CategoryFlow:
 
     def propose(self, chat_id, saved: SavedExpense):
         """Chiede la categoria. La spesa è già salvata: un errore qui non la tocca."""
-        categories = self._sheets.get_categories(saved.url)
-        if not categories:
-            logger.warning("Nessuna categoria trovata nel foglio")
+        try:
+            categories = self._sheets.get_categories(saved.url)
+            if not categories:
+                raise UserError("Nella scheda 'Spese' non ci sono categorie.")
+        except Exception as e:
+            logger.warning("Categorie non lette: %s", e, exc_info=not isinstance(e, UserError))
+            reason = e if isinstance(e, UserError) else "Problema di connessione con Google Sheets."
+            self._bot.send_message(
+                chat_id, f"ℹ️ Non posso proporre una categoria. {reason}\nPuoi impostarla nel foglio."
+            )
             return
         suggestion = self._suggester.suggest(saved.expense.description, categories)
-        request = Request(saved, categories, suggestion)
-        text, markup = self._suggestion_view(request) if suggestion else self._category_view(request)
+        request = Request(saved, categories, suggestion.choice)
+        if suggestion.choice:
+            text, markup = self._suggestion_view(request)
+        else:
+            text, markup = self._category_view(request)
+            text = f"ℹ️ Nessun suggerimento: {suggestion.reason}.\n\n{text}"
         sent = self._bot.send_message(chat_id, text, reply_markup=markup)
         with self._lock:
             self._open[(chat_id, sent.message_id)] = request

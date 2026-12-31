@@ -10,7 +10,7 @@ from conftest import PERSONAL, YEAR, sheet_url
 from errors import UserError
 from expense import Expense
 from sheets import SavedExpense, Sheets, parse_categories
-from suggester import Suggester
+from suggester import Suggester, Suggestion
 
 CATEGORIES = {"Piacere": ["P - Bar", "P - Cibo"], "Obbligate": ["O - Spesa "]}
 
@@ -60,7 +60,8 @@ def test_change_with_step_back(asked, sheets):
 def test_without_suggestion_shows_categories(chat, sheets):
     sheets.categories = CATEGORIES
     chat.write("30 boh diviso")
-    assert "Scegli la categoria" in chat.replies[-1]
+    assert chat.replies[-1] == (
+        "ℹ️ Nessun suggerimento: motivo di prova.\n\n🏷 boh - 30.0€\nScegli la categoria:")
     question = chat._id
     chat.press("cat:c:0", question)
     chat.press("cat:s:0:0", question)
@@ -81,7 +82,7 @@ def test_categories_come_from_the_sheet_of_the_expense(chat, sheets, suggester, 
 
     sheets.get_categories = lambda url: by_sheet[name(url)]
     offered, tagged = [], []
-    suggester.suggest = lambda description, categories: offered.append(categories)
+    suggester.suggest = lambda description, categories: offered.append(categories) or Suggestion()
     sheets.set_category = lambda saved, *choice: tagged.append((name(saved.url), *choice))
 
     questions = []
@@ -106,14 +107,22 @@ def test_failed_write_can_be_retried(asked, sheets):
     assert len(sheets.tagged) == 1
 
 
-def test_category_problems_do_not_touch_the_expense(chat, sheets):
+@pytest.mark.parametrize("error, text", [
+    (UserError("Manca la scheda."), "Manca la scheda."),
+    (TimeoutError("x"), "Problema di connessione"),
+    (None, "Nella scheda 'Spese' non ci sono categorie"),
+])
+def test_category_problems_do_not_touch_the_expense(chat, sheets, error, text):
     def fail(url):
-        raise UserError("manca la scheda")
+        if error:
+            raise error
+        return {}
 
     sheets.get_categories = fail
     chat.write("30 pizza diviso")
     assert len(sheets.saved) == 1
-    assert chat.replies == ["✅ Spesa aggiunta: pizza - 30.0€ CONDIVISO"]
+    assert chat.replies[0] == "✅ Spesa aggiunta: pizza - 30.0€ CONDIVISO"
+    assert "Non posso proporre una categoria. " + text in chat.replies[1]
 
 
 def test_not_saved_means_no_question(chat, sheets):
@@ -167,11 +176,13 @@ def test_set_category_never_guesses_or_overwrites(worksheet, rows, reason):
     worksheet.batch_update.assert_not_called()
 
 
-def gemini(monkeypatch, text=None, status=200):
+def gemini(monkeypatch, text=None, status=200, error=None):
     calls = []
 
     def post(url, **kwargs):
         calls.append((url, kwargs))
+        if error:
+            raise error
         response = requests.Response()
         response.status_code = status
         response._content = json.dumps(
@@ -186,19 +197,33 @@ def gemini(monkeypatch, text=None, status=200):
 @pytest.mark.parametrize("answer, expected", [
     ("Piacere > P - Bar\n", ("Piacere", "P - Bar")),
     ("Obbligate > O - Spesa", ("Obbligate", "O - Spesa ")),  # conserva il testo del foglio
-    ("NON SO", None), ("Inventata > X", None), (None, None),
 ])
-def test_suggester_only_returns_known_categories(monkeypatch, answer, expected):
+def test_suggester_returns_a_known_category(monkeypatch, answer, expected):
     calls = gemini(monkeypatch, answer)
-    assert Suggester("CHIAVE", "modello").suggest("caffè", CATEGORIES) == expected
+    assert Suggester("CHIAVE", "modello").suggest("caffè", CATEGORIES) == Suggestion(expected)
     url, kwargs = calls[0]
     assert "CHIAVE" not in url and kwargs["headers"] == {"x-goog-api-key": "CHIAVE"}
     assert kwargs["json"]["contents"][0]["parts"][0]["text"] == "Spesa: caffè"
 
 
-def test_suggester_failures_are_silent(monkeypatch):
-    gemini(monkeypatch, status=429)
-    assert Suggester("CHIAVE", "modello").suggest("caffè", CATEGORIES) is None
+@pytest.mark.parametrize("reply, reason", [
+    ({"text": "NON SO"}, "non ha capito"),
+    ({"text": "Inventata > X"}, "non è in questo foglio"),
+    ({}, "vuota o illeggibile"),
+    ({"status": 400}, "GEMINI_API_KEY"), ({"status": 403}, "GEMINI_API_KEY"),
+    ({"status": 404}, "modello"), ({"status": 429}, "limite"), ({"status": 503}, "non disponibile"),
+    ({"error": requests.ReadTimeout()}, "in tempo"),
+    ({"error": requests.ConnectTimeout()}, "in tempo"),
+    ({"error": requests.ConnectionError()}, "connessione"),
+])
+def test_suggester_explains_why_not(monkeypatch, reply, reason):
+    gemini(monkeypatch, **reply)
+    result = Suggester("CHIAVE", "modello").suggest("caffè", CATEGORIES)
+    assert result.choice is None
+    assert reason in result.reason
+
+
+def test_suggester_without_key_makes_no_request(monkeypatch):
     calls = gemini(monkeypatch, "Piacere > P - Bar")
-    assert Suggester("", "modello").suggest("caffè", CATEGORIES) is None
+    assert "riavviato" in Suggester("", "modello").suggest("caffè", CATEGORIES).reason
     assert calls == []
