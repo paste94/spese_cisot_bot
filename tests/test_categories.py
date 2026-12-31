@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 import gspread
 import pytest
 import requests
-from conftest import PERSONAL, SHARED, YEAR, sheet_url
+from conftest import PERSONAL, YEAR, sheet_url
 
 from errors import UserError
 from expense import Expense
@@ -74,23 +74,27 @@ def test_categories_come_from_the_sheet_of_the_expense(chat, sheets, suggester, 
     data["USER_LIST"][1]["GSHEET_URL"] = {YEAR: anna}
     store._path.write_text(json.dumps(data))
     os.utime(store._path, (1, 1))
-    by_sheet = {PERSONAL: {"Mario": ["M"]}, anna: {"Anna": ["A"]}, SHARED: {"Comune": ["C"]}}
-    sheets.get_categories = by_sheet.get
+    by_sheet = {"personal": {"Mario": ["M"]}, "anna": {"Anna": ["A"]}, "shared": {"Comune": ["C"]}}
+
+    def name(url):  # i link di mario e anna al foglio condiviso sono scritti diversamente
+        return url.split("/")[5]
+
+    sheets.get_categories = lambda url: by_sheet[name(url)]
     offered, tagged = [], []
     suggester.suggest = lambda description, categories: offered.append(categories)
-    sheets.set_category = lambda saved, *choice: tagged.append((saved.url, *choice))
+    sheets.set_category = lambda saved, *choice: tagged.append((name(saved.url), *choice))
 
     questions = []
     for username, answer in (("mario", "split:no"), ("anna", "split:no"), ("anna", "split:yes")):
         chat.write("30 pizza", username=username)
         chat.press(answer, chat._id, username=username)
         questions.append((chat._id, username))
-    assert offered == [by_sheet[PERSONAL], by_sheet[anna], by_sheet[SHARED]]
+    assert offered == [by_sheet["personal"], by_sheet["anna"], by_sheet["shared"]]
 
     # Le proposte restano separate anche se si risponde in ordine sparso.
     for question, username in reversed(questions):
         chat.press("cat:s:0:0", question, username=username)
-    assert tagged == [(SHARED, "Comune", "C"), (anna, "Anna", "A"), (PERSONAL, "Mario", "M")]
+    assert tagged == [("shared", "Comune", "C"), ("anna", "Anna", "A"), ("personal", "Mario", "M")]
 
 
 def test_failed_write_can_be_retried(asked, sheets):
